@@ -31,6 +31,10 @@ public class CrmCustomerAccountDto extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 账户币种 CNY/USD（查询条件 + 展示） */
+    @Excel(name = "币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
     /** 客户名称（查询条件 + 展示） */
     @Excel(name = "客户", width = 24)
     private String customerName;

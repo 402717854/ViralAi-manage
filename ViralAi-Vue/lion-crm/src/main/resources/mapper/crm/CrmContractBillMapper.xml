@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="supplierId"         column="supplier_id"          />
         <result property="supplierAccountId"  column="supplier_account_id"  />
         <result property="billCycle"          column="bill_cycle"           />
+        <result property="currency"           column="currency"             />
         <result property="startTime"          column="start_time"           />
         <result property="endTime"            column="end_time"             />
         <result property="totalTokens"        column="total_tokens"         />
@@ -38,7 +39,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select a.id, a.bill_no, a.contract_id, ct.contact_no, ct.contract_name,
                a.customer_id, cu.name as customer_name,
                a.supplier_id, s.name as supplier_name,
-               a.bill_cycle, a.start_time, a.end_time,
+               a.bill_cycle, a.currency, a.start_time, a.end_time,
                a.total_tokens, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
                a.bill_status, a.settle_type, a.settled_amount, a.fund_flow_id, a.settle_time,
                a.remark, a.auditor, au.user_name as auditor_name, a.audit_time,
@@ -60,7 +61,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select a.id, a.bill_no, a.contract_id, ct.contact_no, ct.contract_name,
                a.customer_id, cu.name as customer_name,
                a.supplier_id, s.name as supplier_name,
-               a.bill_cycle, a.start_time, a.end_time,
+               a.bill_cycle, a.currency, a.start_time, a.end_time,
                a.total_tokens, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
                a.bill_status, a.settle_type, a.settled_amount, a.fund_flow_id, a.settle_time,
                a.remark, a.auditor, au.user_name as auditor_name, a.audit_time,
@@ -84,6 +85,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="supplierId != null"> and a.supplier_id = #{supplierId}</if>
             <if test="billCycle != null and billCycle != ''"> and a.bill_cycle = #{billCycle}</if>
             <if test="billStatus != null"> and a.bill_status = #{billStatus}</if>
+            <if test="currency != null and currency != ''"> and a.currency = #{currency}</if>
             <if test="params.statusList != null and params.statusList != ''">
                 and find_in_set(a.bill_status, #{params.statusList})
             </if>
@@ -109,23 +111,24 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectCrmContractBillById" parameterType="Long" resultMap="CrmContractBillResult">
-        select id, bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle,
+        select id, bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle, currency,
                start_time, end_time,
                total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
-               bill_status, remark, creator, auditor, audit_time, create_time, update_time
+               bill_status, settle_type, settled_amount, fund_flow_id, settle_time,
+               remark, creator, auditor, audit_time, create_time, update_time
         from crm_contract_bill
         where id = #{id}
     </select>
 
     <insert id="insertCrmContractBill" parameterType="CrmContractBill" useGeneratedKeys="true" keyProperty="id">
         insert into crm_contract_bill (
-            bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle,
+            bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle, currency,
             start_time, end_time,
             total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
             bill_status, remark, creator, create_time
         ) values (
             #{billNo}, #{contractId}, #{customerId}, #{supplierId}, ifnull(#{supplierAccountId}, 0),
-            #{billCycle}, #{startTime}, #{endTime},
+            #{billCycle}, #{currency}, #{startTime}, #{endTime},
             ifnull(#{totalTokens}, 0), ifnull(#{totalSellAmount}, 0), ifnull(#{totalCostAmount}, 0),
             ifnull(#{totalGrossProfit}, 0), ifnull(#{billStatus}, 1), #{remark},
             #{creator}, ifnull(#{createTime}, sysdate())

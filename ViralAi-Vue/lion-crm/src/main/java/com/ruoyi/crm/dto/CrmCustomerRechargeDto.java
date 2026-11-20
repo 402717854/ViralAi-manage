@@ -32,6 +32,10 @@ public class CrmCustomerRechargeDto extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 充值币种 CNY/USD */
+    @Excel(name = "币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
     /** 客户名称 */
     @Excel(name = "客户", width = 24)
     private String customerName;

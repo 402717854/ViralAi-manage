@@ -7,10 +7,14 @@
         <div class="head-sub">
           <span>账期 {{ billCycle }}</span>
           <span v-if="loadedAt"> · 数据更新 {{ loadedAt }}</span>
-          <span v-if="canStat"> · 金额单位：元</span>
+          <span v-if="canStat"> · 金额单位：{{ currencyLabel(statCurrency) }}</span>
         </div>
       </div>
       <div class="head-actions">
+        <el-radio-group v-model="statCurrency" @change="loadAll">
+          <el-radio-button value="CNY">人民币</el-radio-button>
+          <el-radio-button value="USD">美元</el-radio-button>
+        </el-radio-group>
         <el-date-picker
           v-model="billCycle"
           type="month"
@@ -63,7 +67,7 @@
               <span class="rank-channel" :title="item.supplierName || ''">{{ item.supplierName || "-" }}</span>
               <span class="rank-bar"><span class="rank-bar-inner" :style="{ width: barWidth(item) }"></span></span>
               <span class="rank-amount" :title="fullAmount(item.totalCostAmount)">
-                {{ shortAmount(item.totalCostAmount) }}
+                {{ currencySymbol(statCurrency) }}{{ shortAmount(item.totalCostAmount) }}
               </span>
               <span class="rank-rate">{{ shareRate(item) }}</span>
             </div>
@@ -71,29 +75,31 @@
           <el-empty v-else :image-size="56" description="本账期暂无成本数据" />
           </el-card>
 
-          <!-- 客户充值余额 TOP10：余额为 0 的客户不参与排名，避免榜单被长尾零值淹没 -->
+          <!-- 客户充值余额 TOP10：按币种独立排名，余额为 0 的账户不参与，避免榜单被长尾零值淹没 -->
           <el-card v-if="canFund" shadow="never" class="panel">
           <template #header>
             <div class="card-head">
               <span>客户充值余额 TOP10</span>
               <div class="head-right">
-                <span class="head-hint" v-if="balanceTopTotal">共 {{ balanceTopTotal }} 个客户有余额</span>
+                <span class="head-hint" v-if="balanceTopTotal">共 {{ balanceTopTotal }} 个{{ currencyLabel(statCurrency) }}账户有余额</span>
                 <el-link type="primary" :underline="false" @click="go('fund')">资金管理 ›</el-link>
               </div>
             </div>
           </template>
           <div v-if="balanceTop.length" class="rank-list">
-            <div class="rank-row" v-for="(item, idx) in balanceTop" :key="item.customerId">
+            <div class="rank-row" v-for="(item, idx) in balanceTop" :key="`${item.customerId}-${item.currency}`">
               <span class="rank-idx">{{ idx + 1 }}</span>
               <span class="rank-name" :title="item.customerName || '未命名客户'">
                 {{ item.customerName || "未命名客户" }}
               </span>
               <span class="rank-channel" :title="item.ownerName || ''">{{ item.ownerName || "-" }}</span>
               <span class="rank-bar"><span class="rank-bar-inner" :style="{ width: balanceBarWidth(item) }"></span></span>
-              <span class="rank-amount" :title="fullAmount(item.balance)">{{ shortAmount(item.balance) }}</span>
+              <span class="rank-amount" :title="fullAmount(item.balance)">
+                {{ currencySymbol(item.currency) }}{{ shortAmount(item.balance) }}
+              </span>
             </div>
           </div>
-          <el-empty v-else :image-size="56" description="暂无客户充值余额" />
+          <el-empty v-else :image-size="56" :description="`暂无${currencyLabel(statCurrency)}余额客户`" />
           </el-card>
         </div>
       </el-col>
@@ -159,6 +165,7 @@
 import { getUsageBoard, getUsageTrend } from "@/api/crm/usage"
 import { listBill, listBillDiff } from "@/api/crm/bill"
 import { listFundAccount, listFundRecharge } from "@/api/crm/fund"
+import { currencyLabel, currencySymbol } from "@/utils/crmCurrency"
 import { listContract } from "@/api/crm/contract"
 import { checkPermi } from "@/utils/permission"
 import { parseTime } from "@/utils/ruoyi"
@@ -194,7 +201,11 @@ const trendRef = ref(null)
 /** 客户充值余额榜（后端已按余额倒序 + 过滤零余额，前端不再排序） */
 const balanceTop = ref([])
 const balanceTopTotal = ref(0)
-/** 待办计数按规则 key 存放，规则被角色裁掉时对应数据不会请求 */
+/**
+ * 首页统一币种口径：指标卡、成本排行、余额排行、趋势图均按该币种独立统计。
+ * 多币种不做汇率折算，切换币种即切换整套数据视图。
+ */
+const statCurrency = ref("CNY")/** 待办计数按规则 key 存放，规则被角色裁掉时对应数据不会请求 */
 const todoCounts = reactive({})
 
 /** 权限判断复用项目已有工具（管理员 *:*:* 直接通过）；无权限的模块不发起请求 */
@@ -313,24 +324,26 @@ const todoSummary = computed(() => {
 
 const cards = computed(() => {
   const b = board.value || {}
+  // 金额必须带当前币种符号：多币种并存时，无符号数字会被误读为人民币
+  const symbol = currencySymbol(statCurrency.value)
   return [
     {
       label: "本期应收",
-      value: shortAmount(b.totalSellAmount),
-      full: fullAmount(b.totalSellAmount),
+      value: symbol + shortAmount(b.totalSellAmount),
+      full: symbol + fullAmount(b.totalSellAmount),
       sub: canBill.value ? `账单 ${Number(b.billCount || 0)} 张` : "无账单查看权限",
       cls: "c-primary"
     },
     {
       label: "本期渠道成本",
-      value: shortAmount(b.totalCostAmount),
-      full: fullAmount(b.totalCostAmount),
+      value: symbol + shortAmount(b.totalCostAmount),
+      full: symbol + fullAmount(b.totalCostAmount),
       sub: `异常占比 ${rateText(b.abnormalRate)}`
     },
     {
       label: "本期毛利",
-      value: shortAmount(b.totalGrossProfit),
-      full: fullAmount(b.totalGrossProfit),
+      value: symbol + shortAmount(b.totalGrossProfit),
+      full: symbol + fullAmount(b.totalGrossProfit),
       sub: `毛利率 ${rateText(b.profitRate)}`,
       cls: "c-success"
     },
@@ -454,28 +467,37 @@ function loadAll() {
   const tasks = []
   if (canStat.value) {
     tasks.push(
-      getUsageBoard(billCycle.value).then(res => {
+      getUsageBoard(billCycle.value, statCurrency.value).then(res => {
         board.value = res.data || {}
       }),
-      getUsageTrend(billCycle.value, TREND_MONTHS).then(res => {
+      getUsageTrend(billCycle.value, TREND_MONTHS, statCurrency.value).then(res => {
         trend.value = res.data || []
       })
     )
   }
-  /** 余额是实时值，与账期无关；零余额客户由后端 hasBalance=1 过滤，取前 10 条即榜单 */
+  /** 余额是实时值，与账期无关；零余额账户由后端 hasBalance=1 过滤，取前 10 条即榜单 */
   if (canFund.value) {
-    tasks.push(
-      listFundAccount({ pageNum: 1, pageSize: 10, hasBalance: 1 }).then(res => {
-        balanceTop.value = res.rows || []
-        balanceTopTotal.value = res.total || 0
-      })
-    )
+    tasks.push(loadBalanceTop())
   }
   tasks.push(loadTodos())
   Promise.allSettled(tasks).finally(() => {
     loading.value = false
     loadedAt.value = parseTime(new Date(), "{h}:{i}")
     nextTick(renderTrend)
+  })
+}
+
+/**
+ * 余额榜单加载：必须带币种，后端按「客户 × 币种」返回账户行，
+ * 不传币种会把人民币与美元混在一张榜里，排名与金额都失去意义。
+ */
+function loadBalanceTop() {
+  if (!canFund.value) {
+    return Promise.resolve()
+  }
+  return listFundAccount({ pageNum: 1, pageSize: 10, hasBalance: 1, currency: statCurrency.value }).then(res => {
+    balanceTop.value = res.rows || []
+    balanceTopTotal.value = res.total || 0
   })
 }
 

@@ -9,19 +9,21 @@ export function listFundAccount(query) {
   })
 }
 
-// 账户详情
-export function getFundAccount(customerId) {
+// 账户详情（currency 缺省 CNY，多币种账户按币种分别查询）
+export function getFundAccount(customerId, currency) {
   return request({
     url: '/crm/fund/account/' + customerId,
-    method: 'get'
+    method: 'get',
+    params: { currency: currency }
   })
 }
 
-// 顶部汇总
-export function getFundSummary() {
+// 顶部汇总（按币种统计，禁止跨币种合计）
+export function getFundSummary(currency) {
   return request({
     url: '/crm/fund/summary',
-    method: 'get'
+    method: 'get',
+    params: { currency: currency }
   })
 }
 

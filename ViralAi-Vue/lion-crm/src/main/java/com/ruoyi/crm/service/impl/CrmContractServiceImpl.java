@@ -16,6 +16,7 @@ import com.ruoyi.crm.domain.CrmBusiness;
 import com.ruoyi.crm.domain.CrmContract;
 import com.ruoyi.crm.domain.CrmContractLog;
 import com.ruoyi.crm.domain.CrmCustomer;
+import com.ruoyi.crm.domain.CrmSupplier;
 import com.ruoyi.crm.dto.CrmBusinessContractVo;
 import com.ruoyi.crm.dto.CrmContractAuditVo;
 import com.ruoyi.crm.dto.CrmContractCancelVo;
@@ -28,11 +29,13 @@ import com.ruoyi.crm.enums.BusStatusEnum;
 import com.ruoyi.crm.enums.BusinessActionEnum;
 import com.ruoyi.crm.enums.ContractActionEnum;
 import com.ruoyi.crm.enums.ContractStatusEnum;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.mapper.CrmBusinessMapper;
 import com.ruoyi.crm.mapper.CrmContractLogMapper;
 import com.ruoyi.crm.mapper.CrmContractMapper;
 import com.ruoyi.crm.mapper.CrmContractProductMapper;
 import com.ruoyi.crm.mapper.CrmCustomerMapper;
+import com.ruoyi.crm.mapper.CrmSupplierMapper;
 import com.ruoyi.crm.service.ICrmContractProductService;
 import com.ruoyi.crm.service.ICrmContractService;
 import com.ruoyi.crm.service.support.CrmBusinessLogRecorder;
@@ -76,6 +79,9 @@ public class CrmContractServiceImpl implements ICrmContractService
     private CrmCustomerMapper crmCustomerMapper;
 
     @Autowired
+    private CrmSupplierMapper crmSupplierMapper;
+
+    @Autowired
     private ICrmContractProductService crmContractProductService;
 
     @Autowired
@@ -104,7 +110,23 @@ public class CrmContractServiceImpl implements ICrmContractService
         }
         ContractStatusEnum status = ContractStatusEnum.of(dto.getStatus());
         dto.setStatusName(status == null ? null : status.getInfo());
-        dto.setProducts(crmContractProductMapper.selectContractProductList(id));
+        List<CrmContractProductDto> products = crmContractProductMapper.selectContractProductList(id);
+        dto.setProducts(products);
+        // 币种锁定口径与明细可编辑口径一致：仅草稿可改币种
+        dto.setCurrencyLocked(status != null && !status.isEditable());
+        List<String> currencies = new ArrayList<>();
+        if (products != null)
+        {
+            for (CrmContractProductDto product : products)
+            {
+                String productCurrency = CrmCurrencyEnum.normalize(product.getCurrency());
+                if (!currencies.contains(productCurrency))
+                {
+                    currencies.add(productCurrency);
+                }
+            }
+        }
+        dto.setChannelCurrencies(currencies);
         dto.setLogs(crmContractLogMapper.selectContractLogList(id));
         dto.setAuditRecords(crmContractLogMapper.selectContractAuditList(id));
         return dto;
@@ -250,6 +272,8 @@ public class CrmContractServiceImpl implements ICrmContractService
         {
             throw new ServiceException("合同至少需要一条模型明细，请先添加模型产品");
         }
+        // 提交前重新对齐币种：明细渠道币种可能在此期间被改动，不能只信草稿保存时的结果
+        syncContractCurrency(current, crmContractProductMapper.selectContractProductList(contractId));
 
         int rows = crmContractMapper.updateContractStatus(contractId, ContractStatusEnum.DRAFT.getCode(),
                 ContractStatusEnum.AUDITING.getCode(), null, null, null, null, null, null,
@@ -524,6 +548,8 @@ public class CrmContractServiceImpl implements ICrmContractService
         entity.setBusId(vo.getBusId());
         entity.setConsumerId(consumerId);
         entity.setContactNo(contactNo);
+        // 币种先取入参（未传为人民币），保存明细时会按渠道币种强校验并回写
+        entity.setCurrency(CrmCurrencyEnum.normalize(vo.getCurrency()));
         entity.setContractName(StringUtils.trim(vo.getContractName()));
         entity.setContractEntity(StringUtils.trim(vo.getContractEntity()));
         entity.setExpireTime(vo.getExpireTime());
@@ -585,6 +611,67 @@ public class CrmContractServiceImpl implements ICrmContractService
             crmContractProductService.batchSaveContractProduct(vo.getId(), vo.getProducts());
         }
         return vo.getId();
+    }
+
+    /**
+     * 按明细渠道币种对齐合同币种
+     *
+     * <p>规则：一份合同的所有明细渠道必须同币种——渠道按明细行承载，一个合同可以挂多个渠道，
+     * 若渠道币种不一致，一张账单的应收与成本就会跨币种，金额与毛利无法定义。
+     * 合同币种一律以渠道币种为准，不信任前端传值；不一致时直接拒绝，不做静默覆盖。</p>
+     *
+     * @param contract 合同
+     * @param products 合同明细（可为空：草稿尚未配置明细时保留原币种）
+     * @return 合同最终币种
+     */
+    private String syncContractCurrency(CrmContract contract, List<CrmContractProductDto> products)
+    {
+        String target = CrmCurrencyEnum.normalize(contract.getCurrency());
+        if (products != null && !products.isEmpty())
+        {
+            String channelCurrency = null;
+            Long channelSupplierId = null;
+            for (CrmContractProductDto product : products)
+            {
+                if (product.getSupplierId() == null)
+                {
+                    continue;
+                }
+                CrmSupplier supplier = crmSupplierMapper.selectCrmSupplierById(product.getSupplierId());
+                if (supplier == null)
+                {
+                    throw new ServiceException("合同明细引用的渠道不存在或已删除：" + product.getSupplierId());
+                }
+                String current = CrmCurrencyEnum.normalize(supplier.getCurrency());
+                if (channelCurrency == null)
+                {
+                    channelCurrency = current;
+                    channelSupplierId = supplier.getId();
+                }
+                else if (!channelCurrency.equals(current))
+                {
+                    throw new ServiceException(StringUtils.format(
+                            "合同明细存在不同币种的渠道（渠道 {} 为{}，渠道 {} 为{}），同一合同的渠道必须全部为同一币种",
+                            channelSupplierId, CrmCurrencyEnum.infoOf(channelCurrency),
+                            supplier.getId(), CrmCurrencyEnum.infoOf(current)));
+                }
+            }
+            if (channelCurrency != null)
+            {
+                target = channelCurrency;
+            }
+        }
+
+        if (!target.equals(CrmCurrencyEnum.normalize(contract.getCurrency())))
+        {
+            CrmContract update = new CrmContract();
+            update.setId(contract.getId());
+            update.setCurrency(target);
+            crmContractMapper.updateCrmContract(update);
+        }
+        // 明细冗余币种同步对齐，保证用量匹配引擎取到的币种与合同一致
+        crmContractProductMapper.updateProductCurrencyByContract(contract.getId(), target);
+        return target;
     }
 
     /**

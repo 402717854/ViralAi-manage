@@ -20,6 +20,7 @@ import com.ruoyi.crm.domain.CrmContractBillDiff;
 import com.ruoyi.crm.domain.CrmContractBillSub;
 import com.ruoyi.crm.domain.CrmContractUsage;
 import com.ruoyi.crm.domain.CrmCustomerAccountFlow;
+import com.ruoyi.crm.domain.CrmSupplier;
 import com.ruoyi.crm.dto.CrmBillAuditVo;
 import com.ruoyi.crm.dto.CrmBillDailyGroupDto;
 import com.ruoyi.crm.dto.CrmBillDiffHandleVo;
@@ -37,6 +38,7 @@ import com.ruoyi.crm.dto.CrmContractBillSubDto;
 import com.ruoyi.crm.dto.CrmFundChangeCmd;
 import com.ruoyi.crm.enums.BillDiffHandleStatusEnum;
 import com.ruoyi.crm.enums.ContractBillStatusEnum;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.enums.CustomerFundBizTypeEnum;
 import com.ruoyi.crm.enums.UsageMatchStatusEnum;
 import com.ruoyi.crm.mapper.CrmContractBillDiffMapper;
@@ -44,6 +46,7 @@ import com.ruoyi.crm.mapper.CrmContractBillMapper;
 import com.ruoyi.crm.mapper.CrmContractBillSubMapper;
 import com.ruoyi.crm.mapper.CrmContractUsageMapper;
 import com.ruoyi.crm.mapper.CrmCustomerAccountFlowMapper;
+import com.ruoyi.crm.mapper.CrmSupplierMapper;
 import com.ruoyi.crm.service.ICrmContractBillService;
 import com.ruoyi.crm.service.support.CrmBillCycleUtils;
 import com.ruoyi.crm.service.support.CrmBillNoGenerator;
@@ -97,6 +100,9 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
 
     @Autowired
     private CrmCustomerAccountFlowMapper crmCustomerAccountFlowMapper;
+
+    @Autowired
+    private CrmSupplierMapper crmSupplierMapper;
 
     @Override
     public List<CrmContractBillDto> selectCrmContractBillList(CrmContractBillDto query)
@@ -274,8 +280,10 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             boolean isReverse = settledAmount.compareTo(BigDecimal.ZERO) < 0;
             CustomerFundBizTypeEnum bizType = isReverse
                     ? CustomerFundBizTypeEnum.REVERSE : CustomerFundBizTypeEnum.SETTLE_DEDUCT;
-            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(bill.getCustomerId(), bizType.getCode(),
-                    bill.getId(), settledAmount.abs());
+            // 扣款账户由账单币种决定：美元账单只扣美元账户，人民币账单只扣人民币账户，
+            // 余额不足直接失败，不做任何跨币种抵扣
+            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(bill.getCustomerId(), bill.getCurrency(),
+                    bizType.getCode(), bill.getId(), settledAmount.abs());
             cmd.setBizNo(bill.getBillNo());
             cmd.setBillId(bill.getId());
             cmd.setBillNo(bill.getBillNo());
@@ -298,6 +306,8 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         result.setBillId(bill.getId());
         result.setBillNo(bill.getBillNo());
         result.setSettleType(settleType);
+        // 回传账单币种，前端提示文案才能带上正确的币种符号
+        result.setCurrency(bill.getCurrency());
         result.setBillAmount(billAmount);
         result.setDeductAmount(settledAmount.abs());
         result.setSettleTime(now);
@@ -329,10 +339,13 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         preview.setBillId(bill.getId());
         preview.setBillNo(bill.getBillNo());
         preview.setCustomerId(bill.getCustomerId());
+        // 预览返回的是「账单币种账户」的余额，前端据此判断资金扣减是否可行
+        String currency = CrmCurrencyEnum.normalize(bill.getCurrency());
+        preview.setCurrency(currency);
         CrmContractBillDto detail = crmContractBillMapper.selectCrmContractBillDetail(billId);
         preview.setCustomerName(detail == null ? null : detail.getCustomerName());
         preview.setBillAmount(bill.getTotalSellAmount() == null ? BigDecimal.ZERO : bill.getTotalSellAmount());
-        preview.setAvailableBalance(crmCustomerFundLedger.availableBalance(bill.getCustomerId()));
+        preview.setAvailableBalance(crmCustomerFundLedger.availableBalance(bill.getCustomerId(), currency));
         preview.setSettleable(ContractBillStatusEnum.CONFIRMED.getCode().equals(bill.getBillStatus()));
         return preview;
     }
@@ -371,8 +384,12 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             boolean wasDeduct = CustomerFundBizTypeEnum.SETTLE_DEDUCT.getCode().equals(origin.getBizType());
             CustomerFundBizTypeEnum reverseType = wasDeduct
                     ? CustomerFundBizTypeEnum.SETTLE_CANCEL : CustomerFundBizTypeEnum.SETTLE_CANCEL_BACK;
-            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(bill.getCustomerId(), reverseType.getCode(),
-                    origin.getId(), origin.getAmount());
+            // 按原流水的账户与币种原路退回：合同币种事后被改、或客户账户结构变化，
+            // 都不能让这笔退款落到别的账户上
+            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(bill.getCustomerId(),
+                    origin.getCurrency() == null ? bill.getCurrency() : origin.getCurrency(),
+                    reverseType.getCode(), origin.getId(), origin.getAmount());
+            cmd.setAccountId(origin.getAccountId());
             cmd.setBizNo(bill.getBillNo());
             cmd.setBillId(bill.getId());
             cmd.setBillNo(bill.getBillNo());
@@ -469,14 +486,36 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         result.setBillCount(0);
         result.setUsageCount(0);
         result.setSkippedCount(0);
+        result.setCurrencyMismatchCount(0);
+        result.setWarnings(new ArrayList<>());
         result.setTotalSellAmount(BigDecimal.ZERO);
         result.setTotalCostAmount(BigDecimal.ZERO);
         result.setTotalGrossProfit(BigDecimal.ZERO);
         result.setBills(new ArrayList<>());
 
+        // 渠道币种是本批账单的唯一币种来源；渠道缺失时按人民币兜底，避免整批生成失败
+        CrmSupplier supplier = crmSupplierMapper.selectCrmSupplierById(supplierId);
+        String supplierCurrency = supplier == null
+                ? CrmCurrencyEnum.CNY.getCode() : CrmCurrencyEnum.normalize(supplier.getCurrency());
+        result.setCurrency(supplierCurrency);
+
         Long creator = currentUserId();
         for (CrmBillGroupDto group : groups)
         {
+            // 三方一致性校验（账单/合同/渠道）：合同币种与渠道币种不一致时不生成账单，
+            // 宁可不出账，也不出一张应收与成本跨币种、金额口径存疑的账单
+            String contractCurrency = CrmCurrencyEnum.normalize(group.getCurrency());
+            if (!supplierCurrency.equals(contractCurrency))
+            {
+                result.setCurrencyMismatchCount(result.getCurrencyMismatchCount() + 1);
+                result.getWarnings().add(StringUtils.format(
+                        "合同ID {} 为{}计费，与渠道【{}】的{}计费不一致，已跳过该合同未生成账单，请先核对渠道与合同币种",
+                        group.getContractId(), CrmCurrencyEnum.infoOf(contractCurrency),
+                        supplier == null ? String.valueOf(supplierId) : supplier.getName(),
+                        CrmCurrencyEnum.infoOf(supplierCurrency)));
+                result.setSkippedCount(result.getSkippedCount() + 1);
+                continue;
+            }
             // 同合同同账期已存在账单时，本次生成的是「补充账单」：只归集尚未入账的用量，
             // 不影响已生成账单的金额与状态（补签合同、网关补推等场景）
             int existBills = crmContractBillMapper.countByContractAndCycle(
@@ -488,6 +527,8 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             bill.setCustomerId(group.getCustomerId());
             bill.setSupplierId(supplierId);
             bill.setBillCycle(billCycle);
+            // 币种快照：结算只认账单上的币种，合同后续被改也不影响历史账单
+            bill.setCurrency(supplierCurrency);
             bill.setStartTime(range[0]);
             bill.setEndTime(range[1]);
             bill.setTotalTokens(group.getTotalTokens() == null ? 0L : group.getTotalTokens());
@@ -565,6 +606,8 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             sub.setBillId(bill.getId());
             sub.setBillNo(bill.getBillNo());
             sub.setBillCycle(bill.getBillCycle());
+            // 子账单币种一律取父账单，父子不一致会导致按天看图表与账单列表口径分裂
+            sub.setCurrency(CrmCurrencyEnum.normalize(bill.getCurrency()));
             sub.setBillDate(day.getBillDate());
             sub.setContractId(bill.getContractId());
             sub.setCustomerId(bill.getCustomerId());
@@ -640,6 +683,8 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         reverse.setSupplierId(origin.getSupplierId());
         reverse.setProductId(origin.getProductId());
         reverse.setProductCode(origin.getProductCode());
+        // 冲销用量沿用原用量币种，保证下一账期账单与原账单同币种
+        reverse.setCurrency(CrmCurrencyEnum.normalize(origin.getCurrency()));
         long originTokens = origin.getTotalTokens() == null ? 0L : origin.getTotalTokens();
         reverse.setTotalTokens(-originTokens);
         // 消耗费用随冲销取负，保持与 token 的符号一致

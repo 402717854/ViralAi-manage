@@ -41,6 +41,9 @@ public class CrmContractBillSub extends BaseEntity
     /** 账期 yyyy-MM，冗余便于按账期聚合 */
     private String billCycle;
 
+    /** 账单币种，与父账单快照一致（生成时强校验，不一致则整批回滚） */
+    private String currency;
+
     /** 账单日期，取用量 call_time 的自然日 */
     private Date billDate;
 

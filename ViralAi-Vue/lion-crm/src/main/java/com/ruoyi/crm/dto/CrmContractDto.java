@@ -6,6 +6,7 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Getter;
 import lombok.Setter;
+import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.crm.domain.CrmContractLog;
 
@@ -63,6 +64,16 @@ public class CrmContractDto extends BaseEntity
 
     /** 签约主体 */
     private String contractEntity;
+
+    /** 计费币种 CNY/USD */
+    @Excel(name = "计费币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
+    /** 计费币种是否已锁定（已签约后不可变更） */
+    private Boolean currencyLocked;
+
+    /** 明细渠道币种集合，供前端提示币种不一致 */
+    private List<String> channelCurrencies;
 
     /** 合同到期时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

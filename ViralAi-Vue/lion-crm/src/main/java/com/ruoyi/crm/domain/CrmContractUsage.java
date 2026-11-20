@@ -57,6 +57,9 @@ public class CrmContractUsage extends BaseEntity
     /** 模型编码 */
     private String productCode;
 
+    /** 应收币种，来自匹配到的合同；账单与看板按此归集 */
+    private String currency;
+
     /** 消耗token（冲销为负） */
     private Long totalTokens;
     /** 总消耗费用 */

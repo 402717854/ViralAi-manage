@@ -25,4 +25,11 @@ public class CrmChannelProductDto extends CrmModelProductDto
 
     /** 所属渠道名称 */
     private String supplierName;
+
+    /**
+     * 所属渠道的计费币种 CNY/USD
+     * <p>渠道币种是计费的第一事实来源，合同明细选择渠道后即可确定整份合同的计费币种，
+     * 前端据此做「同合同明细必须同币种」的即时提示，后端保存时做强制校验。</p>
+     */
+    private String currency;
 }

@@ -1,6 +1,9 @@
 package com.ruoyi.crm.mapper;
 
 import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+
 import com.ruoyi.crm.domain.CrmSupplier;
 import com.ruoyi.crm.dto.CrmChannelProductDto;
 import com.ruoyi.crm.dto.CrmSupplierDto;
@@ -78,4 +81,12 @@ public interface CrmSupplierMapper
      * @return 结果
      */
     public int deleteCrmSupplierByIds(Long[] ids);
+
+    /**
+     * 统计引用该渠道的合同明细数量（含已签约），用于禁止修改渠道币种
+     *
+     * @param supplierId 渠道ID
+     * @return 引用数
+     */
+    public int countContractProductRefs(@Param("supplierId") Long supplierId);
 }

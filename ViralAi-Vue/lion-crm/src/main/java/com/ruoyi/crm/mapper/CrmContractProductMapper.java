@@ -91,4 +91,16 @@ public interface CrmContractProductMapper
      * @return 组合集合，按渠道、账户排序
      */
     public List<CrmCustomerSupplierAccountVo> selectSupplierAccountsByCustomer(@Param("customerId") Long customerId);
+
+    /**
+     * 按合同批量对齐明细币种
+     *
+     * <p>仅在币种不一致时更新，避免每次提交审批都写全表。</p>
+     *
+     * @param contractId 合同ID
+     * @param currency 目标币种
+     * @return 更新行数
+     */
+    public int updateProductCurrencyByContract(@Param("contractId") Long contractId,
+                                               @Param("currency") String currency);
 }

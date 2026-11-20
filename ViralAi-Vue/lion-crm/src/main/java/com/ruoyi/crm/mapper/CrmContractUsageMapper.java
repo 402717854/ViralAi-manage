@@ -204,7 +204,8 @@ public interface CrmContractUsageMapper
      */
     public List<CrmCustomerSupplierStatVo> selectCustomerSupplierStat(@Param("startTime") Date startTime,
                                                                       @Param("endTime") Date endTime,
-                                                                      @Param("supplierIds") List<Long> supplierIds);
+                                                                      @Param("supplierIds") List<Long> supplierIds,
+                                                                      @Param("currency") String currency);
 
     /**
      * 渠道成本排行
@@ -220,6 +221,7 @@ public interface CrmContractUsageMapper
     public List<CrmSupplierCostRankVo> selectSupplierCostRank(@Param("startTime") Date startTime,
                                                              @Param("endTime") Date endTime,
                                                              @Param("supplierIds") List<Long> supplierIds,
+                                                             @Param("currency") String currency,
                                                              @Param("limit") Integer limit);
 
     /**
@@ -232,7 +234,8 @@ public interface CrmContractUsageMapper
      */
     public CrmUsageBoardVo selectBoardSummary(@Param("startTime") Date startTime,
                                               @Param("endTime") Date endTime,
-                                              @Param("supplierIds") List<Long> supplierIds);
+                                              @Param("supplierIds") List<Long> supplierIds,
+                                              @Param("currency") String currency);
 
     /**
      * 用量趋势：按账期聚合（单条 SQL 覆盖多期，避免逐期调用概览）
@@ -246,7 +249,8 @@ public interface CrmContractUsageMapper
      */
     public List<CrmUsageTrendVo> selectUsageTrend(@Param("startTime") Date startTime,
                                                   @Param("endTime") Date endTime,
-                                                  @Param("supplierIds") List<Long> supplierIds);
+                                                  @Param("supplierIds") List<Long> supplierIds,
+                                                  @Param("currency") String currency);
 
     /**
      * 查询在用量的渠道ID集合（月账单生成时遍历）

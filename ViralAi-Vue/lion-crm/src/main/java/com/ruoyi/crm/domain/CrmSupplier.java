@@ -28,6 +28,9 @@ public class CrmSupplier extends BaseEntity
     /** 渠道类型：1 自营，2 三方 */
     private Integer supplierType;
 
+    /** 计费币种 CNY/USD：决定该渠道能签什么币种的合同，是合同币种的约束来源 */
+    private String currency;
+
     /** 负责人 */
     private String ownerUser;
 

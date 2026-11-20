@@ -15,6 +15,9 @@ import lombok.Setter;
 @Setter
 public class CrmFundSummaryVo
 {
+    /** 统计币种 CNY/USD（各币种独立汇总，绝不跨币种相加） */
+    private String currency;
+
     /** 客户数（有账户的客户） */
     private Integer customerCount;
 

@@ -7,6 +7,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="CrmCustomerAccount" id="CrmCustomerAccountResult">
         <result property="id"            column="id"             />
         <result property="customerId"    column="customer_id"    />
+        <result property="currency"      column="currency"       />
         <result property="balance"       column="balance"        />
         <result property="frozenAmount"  column="frozen_amount"  />
         <result property="totalRecharge" column="total_recharge" />
@@ -25,14 +26,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </if>
     </sql>
 
-    <!-- 列表以客户为主表左连账户：无余额客户同样可见（余额显示 0），
-         否则财务会因为「列表里没这个客户」误判为漏建账户 -->
+    <!-- 币种两行常量：账户列表以「客户 × 币种」为骨架，
+         即使某币种尚未开户也要出现一行（余额 0），否则财务无法在该币种下开户/充值 -->
+    <sql id="currencyRows">
+        select 'CNY' as currency union all select 'USD' as currency
+    </sql>
+
+    <!-- 账户列表：客户 × 币种 左连账户。
+         不能写成「客户 join 账户」：一个客户有多条账户行时客户会重复出现，
+         且未开户的币种会整行消失。 -->
     <select id="selectAccountList" parameterType="com.ruoyi.crm.dto.CrmCustomerAccountDto"
             resultType="com.ruoyi.crm.dto.CrmCustomerAccountDto">
         select c.id as customer_id,
                c.name as customer_name,
                c.owner_user,
                u.user_name as owner_name,
+               cur.currency,
                a.id,
                ifnull(a.balance, 0) as balance,
                ifnull(a.frozen_amount, 0) as frozen_amount,
@@ -44,7 +53,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ifnull(a.status, 1) as status,
                a.create_time
         from crm_customer c
-        left join crm_customer_account a on a.customer_id = c.id
+        join ( <include refid="currencyRows"/> ) cur
+        left join crm_customer_account a on a.customer_id = c.id and a.currency = cur.currency
         left join sys_user u on c.owner_user = u.user_id
         <where>
             c.deleted = 0
@@ -56,6 +66,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="ownerUser != null and ownerUser != ''">
                 and c.owner_user = #{ownerUser}
+            </if>
+            <if test="currency != null and currency != ''">
+                and cur.currency = #{currency}
             </if>
             <if test="hasBalance != null and hasBalance == 1">
                 and ifnull(a.balance, 0) &gt; 0
@@ -73,7 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 and ifnull(a.status, 1) = #{status}
             </if>
         </where>
-        order by ifnull(a.balance, 0) desc, c.id desc
+        order by cur.currency, ifnull(a.balance, 0) desc, c.id desc
     </select>
 
     <select id="selectAccountDetail" resultType="com.ruoyi.crm.dto.CrmCustomerAccountDto">
@@ -81,6 +94,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                c.name as customer_name,
                c.owner_user,
                u.user_name as owner_name,
+               #{currency} as currency,
                a.id,
                ifnull(a.balance, 0) as balance,
                ifnull(a.frozen_amount, 0) as frozen_amount,
@@ -92,33 +106,42 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ifnull(a.status, 1) as status,
                a.create_time
         from crm_customer c
-        left join crm_customer_account a on a.customer_id = c.id
+        left join crm_customer_account a on a.customer_id = c.id and a.currency = #{currency}
         left join sys_user u on c.owner_user = u.user_id
         where c.id = #{customerId} and c.deleted = 0
     </select>
 
     <select id="selectByCustomerId" resultMap="CrmCustomerAccountResult">
-        select id, customer_id, balance, frozen_amount, total_recharge, total_deduct, total_refund,
+        select id, customer_id, currency, balance, frozen_amount, total_recharge, total_deduct, total_refund,
                version, status, last_flow_time, create_time
         from crm_customer_account
-        where customer_id = #{customerId}
+        where customer_id = #{customerId} and currency = #{currency}
     </select>
 
     <!-- 所有余额变动的入口：先锁账户行，再在 Java 侧算新余额，避免并发超扣 -->
     <select id="selectByCustomerIdForUpdate" resultMap="CrmCustomerAccountResult">
-        select id, customer_id, balance, frozen_amount, total_recharge, total_deduct, total_refund,
+        select id, customer_id, currency, balance, frozen_amount, total_recharge, total_deduct, total_refund,
                version, status, last_flow_time, create_time
         from crm_customer_account
-        where customer_id = #{customerId}
+        where customer_id = #{customerId} and currency = #{currency}
+        for update
+    </select>
+
+    <!-- 撤销结算按原流水 account_id 原路退回：不受合同/账单当前币种影响 -->
+    <select id="selectByIdForUpdate" resultMap="CrmCustomerAccountResult">
+        select id, customer_id, currency, balance, frozen_amount, total_recharge, total_deduct, total_refund,
+               version, status, last_flow_time, create_time
+        from crm_customer_account
+        where id = #{id}
         for update
     </select>
 
     <insert id="insertAccount" parameterType="CrmCustomerAccount" useGeneratedKeys="true" keyProperty="id">
         insert into crm_customer_account
-            (customer_id, balance, frozen_amount, total_recharge, total_deduct, total_refund,
+            (customer_id, currency, balance, frozen_amount, total_recharge, total_deduct, total_refund,
              version, status, last_flow_time, create_time)
         values
-            (#{customerId}, ifnull(#{balance}, 0), ifnull(#{frozenAmount}, 0),
+            (#{customerId}, #{currency}, ifnull(#{balance}, 0), ifnull(#{frozenAmount}, 0),
              ifnull(#{totalRecharge}, 0), ifnull(#{totalDeduct}, 0), ifnull(#{totalRefund}, 0),
              0, ifnull(#{status}, 1), #{lastFlowTime}, sysdate())
     </insert>
@@ -136,32 +159,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id} and version = #{version}
     </update>
 
-    <!-- 汇总：三段独立子查询，避免 join 流水后 sum(balance) 被行数放大 -->
+    <!-- 汇总：按币种独立统计，各段用独立子查询避免 join 流水后 sum 被行数放大 -->
     <select id="selectFundSummary" resultType="com.ruoyi.crm.dto.CrmFundSummaryVo">
-        select
-            (select count(1) from crm_customer c
-              where c.deleted = 0 <include refid="ownerScope"/>) as customer_count,
-            (select ifnull(sum(ifnull(a.balance, 0)), 0)
-               from crm_customer c
-               left join crm_customer_account a on a.customer_id = c.id
-              where c.deleted = 0 <include refid="ownerScope"/>) as total_balance,
+        select #{currency} as currency,
+            (select count(1) from crm_customer_account a
+               join crm_customer c on c.id = a.customer_id
+              where c.deleted = 0 and a.currency = #{currency} <include refid="ownerScope"/>) as customer_count,
+            (select ifnull(sum(a.balance), 0)
+               from crm_customer_account a
+               join crm_customer c on c.id = a.customer_id
+              where c.deleted = 0 and a.currency = #{currency} <include refid="ownerScope"/>) as total_balance,
             (select ifnull(sum(f.amount), 0)
                from crm_customer_account_flow f
                join crm_customer c on c.id = f.customer_id
-              where f.biz_type = 1 and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_recharge,
+              where f.biz_type = 1 and f.currency = #{currency}
+                and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_recharge,
             (select ifnull(sum(f.amount), 0)
                from crm_customer_account_flow f
                join crm_customer c on c.id = f.customer_id
-              where f.biz_type = 2 and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_deduct,
+              where f.biz_type = 2 and f.currency = #{currency}
+                and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_deduct,
             (select ifnull(sum(f.amount), 0)
                from crm_customer_account_flow f
                join crm_customer c on c.id = f.customer_id
-              where f.biz_type = 3 and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_refund
+              where f.biz_type = 3 and f.currency = #{currency}
+                and f.create_time &gt;= #{monthStart} <include refid="ownerScope"/>) as month_refund
         from dual
     </select>
 
     <select id="selectAllAccounts" resultMap="CrmCustomerAccountResult">
-        select id, customer_id, balance, total_recharge, total_deduct, total_refund, version, status
+        select id, customer_id, currency, balance, total_recharge, total_deduct, total_refund, version, status
         from crm_customer_account
     </select>
 </mapper>

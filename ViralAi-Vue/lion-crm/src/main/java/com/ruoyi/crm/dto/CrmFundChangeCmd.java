@@ -2,6 +2,8 @@ package com.ruoyi.crm.dto;
 
 import java.math.BigDecimal;
 
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -24,6 +26,20 @@ public class CrmFundChangeCmd
 {
     /** 客户ID */
     private Long customerId;
+
+    /**
+     * 币种 CNY/USD，决定锁定哪个账户；为空按人民币处理
+     */
+    private String currency;
+
+    /**
+     * 指定账户ID（可选）
+     *
+     * <p>撤销结算等「原路退回」场景必须用原流水的账户，否则一旦客户账户结构变化
+     * （例如先有人民币账户、后开美元账户），按币种重新定位可能退到别的账户。
+     * 为空时按 {@code (customerId, currency)} 定位。</p>
+     */
+    private Long accountId;
 
     /** 业务类型编码，见 CustomerFundBizTypeEnum */
     private Integer bizType;
@@ -63,8 +79,25 @@ public class CrmFundChangeCmd
      */
     public static CrmFundChangeCmd of(Long customerId, Integer bizType, Long bizId, BigDecimal amount)
     {
+        return of(customerId, CrmCurrencyEnum.CNY.getCode(), bizType, bizId, amount);
+    }
+
+    /**
+     * 便捷构造（指定币种）
+     *
+     * @param customerId 客户ID
+     * @param currency 币种，空值按人民币
+     * @param bizType 业务类型
+     * @param bizId 业务单据ID
+     * @param amount 金额（正数）
+     * @return 指令
+     */
+    public static CrmFundChangeCmd of(Long customerId, String currency, Integer bizType, Long bizId,
+            BigDecimal amount)
+    {
         CrmFundChangeCmd cmd = new CrmFundChangeCmd();
         cmd.setCustomerId(customerId);
+        cmd.setCurrency(CrmCurrencyEnum.normalize(currency));
         cmd.setBizType(bizType);
         cmd.setBizId(bizId);
         cmd.setAmount(amount);

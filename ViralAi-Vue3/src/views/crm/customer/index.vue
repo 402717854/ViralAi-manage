@@ -84,10 +84,17 @@
     <el-table v-loading="loading" :data="customerList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="50" align="center" fixed="left" />
       <el-table-column label="客户名称" align="center" prop="name" width="180" fixed="left" :show-overflow-tooltip="true" />
-      <el-table-column label="账户余额" align="right" width="130">
+      <el-table-column label="人民币余额" align="right" width="140">
         <template #default="scope">
-          <span :class="{ 'balance-zero': !Number(scope.row.accountBalance || 0) }">
-            {{ formatBalance(scope.row.accountBalance) }}
+          <span :class="{ 'balance-zero': !Number(scope.row.balanceCny || 0) }">
+            {{ formatCurrencyAmount(scope.row.balanceCny, 'CNY') }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="美元余额" align="right" width="140">
+        <template #default="scope">
+          <span :class="{ 'balance-zero': !Number(scope.row.balanceUsd || 0) }">
+            {{ formatCurrencyAmount(scope.row.balanceUsd, 'USD') }}
           </span>
         </template>
       </el-table-column>
@@ -200,6 +207,7 @@
 <script setup name="Customer">
 import { listCustomer, getCustomer, delCustomer, addCustomer, updateCustomer } from "@/api/crm/customer"
 import CustomerViewDrawer from "./view"
+import { formatCurrencyAmount } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 
@@ -363,11 +371,7 @@ function handleExport() {
   }, `customer_${new Date().getTime()}.xlsx`)
 }
 
-/** 账户余额展示：千分位 2 位小数；无账户按 0 显示 */
-function formatBalance(value) {
-  const num = Number(value || 0)
-  return num.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+/** 账户余额展示已改为按币种分别展示（人民币 / 美元），禁止跨币种合计 */
 
 getList()
 </script>

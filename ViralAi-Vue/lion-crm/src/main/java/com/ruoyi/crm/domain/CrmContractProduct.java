@@ -30,6 +30,9 @@ public class CrmContractProduct extends BaseEntity
     /** 渠道ID */
     private Long supplierId;
 
+    /** 币种，继承父合同币种，由后端强制写入（前端不可编辑） */
+    private String currency;
+
     /** 渠道账户ID（crm_supplier_account.id），必填，标识该行使用的具体账户 */
     private Long supplierAccountId;
 

@@ -21,6 +21,9 @@ public class CrmFundRechargeVo
     /** 客户ID */
     private Long customerId;
 
+    /** 充值币种 CNY/USD，默认人民币 */
+    private String currency;
+
     /** 充值金额，必须大于 0 */
     private BigDecimal amount;
 

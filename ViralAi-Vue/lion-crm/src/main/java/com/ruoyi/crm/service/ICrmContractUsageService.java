@@ -53,17 +53,19 @@ public interface ICrmContractUsageService
      * 渠道对账看板
      *
      * @param billCycle 账期 yyyy-MM，为空取当前账期
+     * @param currency 币种 CNY/USD，为空取人民币
      * @return 看板数据
      */
-    public CrmUsageBoardVo board(String billCycle);
+    public CrmUsageBoardVo board(String billCycle, String currency);
 
     /**
      * 客户 + 渠道维度对账汇总
      *
      * @param billCycle 账期 yyyy-MM，为空取当前账期
+     * @param currency 币种 CNY/USD，为空取人民币
      * @return 客户渠道汇总
      */
-    public List<CrmCustomerSupplierStatVo> selectCustomerSupplierStat(String billCycle);
+    public List<CrmCustomerSupplierStatVo> selectCustomerSupplierStat(String billCycle, String currency);
 
     /**
      * 近 N 期用量趋势（首页趋势图 / 报表复用）
@@ -72,7 +74,8 @@ public interface ICrmContractUsageService
      *
      * @param billCycle 结束账期 yyyy-MM，为空取当前账期
      * @param months 期数，为空取 6
+     * @param currency 币种 CNY/USD，为空取人民币
      * @return 按账期升序的趋势
      */
-    public List<CrmUsageTrendVo> selectUsageTrend(String billCycle, Integer months);
+    public List<CrmUsageTrendVo> selectUsageTrend(String billCycle, Integer months, String currency);
 }

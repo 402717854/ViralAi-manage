@@ -61,4 +61,10 @@ public class CrmCustomerDto{
 
     /** 账户余额（只读，来自 crm_customer_account；无账户时为 0） */
     private BigDecimal accountBalance;
+
+    /** 人民币账户余额（客户列表双币展示，与美元余额互不相加） */
+    private BigDecimal balanceCny;
+
+    /** 美元账户余额 */
+    private BigDecimal balanceUsd;
 }

@@ -46,6 +46,14 @@ public class CrmContract extends BaseEntity
     /** 签约主体 */
     private String contractEntity;
 
+    /**
+     * 计费币种 CNY/USD
+     *
+     * <p>由合同明细所挂渠道的币种推导，保存与提交时后端强校验一致性，
+     * 前端只读展示。账单生成时快照到账单，结算据此决定扣减哪个币种的客户账户。</p>
+     */
+    private String currency;
+
     /** 合同到期时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date expireTime;

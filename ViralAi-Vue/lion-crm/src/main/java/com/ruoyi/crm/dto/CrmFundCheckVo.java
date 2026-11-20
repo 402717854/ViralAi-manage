@@ -21,6 +21,9 @@ public class CrmFundCheckVo
     /** 客户ID */
     private Long customerId;
 
+    /** 账户币种 CNY/USD */
+    private String currency;
+
     /** 客户名称 */
     private String customerName;
 

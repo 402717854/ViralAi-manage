@@ -60,6 +60,10 @@ public class CrmContractBillDto extends BaseEntity
     @Excel(name = "账期")
     private String billCycle;
 
+    /** 账单币种 CNY/USD（合同快照），结算按此扣减同币种账户 */
+    @Excel(name = "币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
     /** 周期起始 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date startTime;

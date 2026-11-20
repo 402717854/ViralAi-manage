@@ -16,6 +16,7 @@ import com.ruoyi.crm.domain.CrmContract;
 import com.ruoyi.crm.domain.CrmContractUsage;
 import com.ruoyi.crm.domain.CrmModelProduct;
 import com.ruoyi.crm.dto.CrmMatchProductDto;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.enums.UsageMatchStatusEnum;
 import com.ruoyi.crm.mapper.CrmContractUsageMapper;
 
@@ -156,6 +157,8 @@ public class CrmUsageMatchEngine
         }
         usage.setSellDiscount(hit.getSellDiscount());
         usage.setCostDiscount(hit.getCostDiscount());
+        // 币种跟随命中的合同：账单与统计按此归集，缺省按人民币
+        usage.setCurrency(CrmCurrencyEnum.normalize(hit.getCurrency()));
         usage.setSellAmount(sellAmount);
         usage.setCostAmount(costAmount);
         usage.setGrossProfit(sellAmount.subtract(costAmount));

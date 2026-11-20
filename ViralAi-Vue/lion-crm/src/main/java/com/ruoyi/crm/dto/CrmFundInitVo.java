@@ -32,6 +32,9 @@ public class CrmFundInitVo
         /** 客户ID */
         private Long customerId;
 
+        /** 期初余额币种 CNY/USD，默认人民币 */
+        private String currency;
+
         /** 期初余额，必须 >= 0 */
         private BigDecimal amount;
 

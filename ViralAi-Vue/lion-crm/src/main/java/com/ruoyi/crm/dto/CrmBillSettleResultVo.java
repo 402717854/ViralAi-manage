@@ -30,6 +30,9 @@ public class CrmBillSettleResultVo
     /** 结算方式：1资金扣减 2线下收款 */
     private Integer settleType;
 
+    /** 结算币种：账单币种快照，决定扣减客户哪个币种账户 */
+    private String currency;
+
     /** 账单应付金额 */
     private BigDecimal billAmount;
 

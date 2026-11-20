@@ -24,6 +24,9 @@ public class CrmBillGroupDto
     /** 渠道ID */
     private Long supplierId;
 
+    /** 合同币种 CNY/USD（用于生成前与渠道币种做一致性校验） */
+    private String currency;
+
     /** 总token */
     private Long totalTokens;
 

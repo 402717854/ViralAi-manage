@@ -53,6 +53,11 @@
           style="width: 160px"
         />
       </el-form-item>
+      <el-form-item label="币种" prop="currency">
+        <el-select v-model="queryParams.currency" placeholder="全部" clearable style="width: 120px">
+          <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="账单状态" prop="statusList">
         <el-select
           v-model="queryParams.statusList"
@@ -103,6 +108,13 @@
       <el-table-column label="客户" align="center" prop="customerName" min-width="130" show-overflow-tooltip />
       <el-table-column label="渠道" align="center" prop="supplierName" min-width="120" show-overflow-tooltip />
       <el-table-column label="账期" align="center" prop="billCycle" width="100" />
+      <el-table-column label="币种" align="center" width="90">
+        <template #default="scope">
+          <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+            {{ currencyLabel(scope.row.currency) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="生成时间" align="center" prop="createTime" width="165">
         <template #default="scope">
           <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d} {h}:{i}') || "-" }}</span>
@@ -111,17 +123,17 @@
       <el-table-column label="总token" align="center" prop="totalTokens" width="120" />
       <el-table-column label="应收总额" align="center" width="150" show-overflow-tooltip>
         <template #default="scope">
-          <span>{{ formatAmount(scope.row.totalSellAmount) }}</span>
+          <span>{{ formatAmount(scope.row.totalSellAmount, scope.row.currency) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="总成本" align="center" width="150" show-overflow-tooltip>
         <template #default="scope">
-          <span>{{ formatAmount(scope.row.totalCostAmount) }}</span>
+          <span>{{ formatAmount(scope.row.totalCostAmount, scope.row.currency) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="总毛利" align="center" width="150" show-overflow-tooltip>
         <template #default="scope">
-          <span>{{ formatAmount(scope.row.totalGrossProfit) }}</span>
+          <span>{{ formatAmount(scope.row.totalGrossProfit, scope.row.currency) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="账单状态" align="center" width="110">
@@ -138,7 +150,7 @@
       </el-table-column>
       <el-table-column label="实结金额" align="center" width="150" show-overflow-tooltip>
         <template #default="scope">
-          <span>{{ scope.row.settledAmount === null || scope.row.settledAmount === undefined ? "-" : formatAmount(scope.row.settledAmount) }}</span>
+          <span>{{ scope.row.settledAmount === null || scope.row.settledAmount === undefined ? "-" : formatAmount(scope.row.settledAmount, scope.row.currency) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="待处理差异" align="center" width="110">
@@ -275,8 +287,12 @@
         <el-form-item label="客户">
           <span class="plain-text">{{ settleForm.customerName }}</span>
         </el-form-item>
+        <el-form-item label="账单币种">
+          <el-tag :type="currencyTagType(settleForm.currency)" effect="plain">{{ currencyLabel(settleForm.currency) }}</el-tag>
+          <span class="form-tip-inline">结算仅扣减该客户的{{ currencyLabel(settleForm.currency) }}账户，不做汇率折算</span>
+        </el-form-item>
         <el-form-item label="应付金额">
-          <span class="amount-strong">{{ formatAmount(settleForm.billAmount) }}</span>
+          <span class="amount-strong">{{ formatAmount(settleForm.billAmount, settleForm.currency) }}</span>
         </el-form-item>
         <el-form-item label="实结金额">
           <el-input v-model="settleForm.settledAmount" placeholder="默认等于应付金额，可调整" style="width: 100%" />
@@ -289,9 +305,9 @@
         </el-form-item>
 
         <template v-if="settleForm.settleType === 1">
-          <el-form-item label="可用余额">
+          <el-form-item :label="`${currencyLabel(settleForm.currency)}可用余额`">
             <span class="amount-strong" :class="{ 'text-danger': settleInsufficient }">
-              {{ formatAmount(settleForm.balance) }}
+              {{ formatAmount(settleForm.balance, settleForm.currency) }}
             </span>
           </el-form-item>
           <el-form-item label="结算后余额">
@@ -304,8 +320,8 @@
             type="error"
             :closable="false"
             show-icon
-            :title="`可用余额不足，差额 ${settleDiff}`"
-            description="可切换为「线下收款」完成结算，或先到「客户资金」为该公司充值"
+            :title="`${currencyLabel(settleForm.currency)}账户可用余额不足，差额 ${settleDiff}`"
+            description="可切换为「线下收款」完成结算，或先到「客户资金」为该客户充值对应币种账户（不支持跨币种抵扣）"
           />
         </template>
         <template v-else>
@@ -346,6 +362,11 @@
         <el-descriptions :column="3" border size="small">
           <el-descriptions-item label="账单编号">{{ detail.bill.billNo }}</el-descriptions-item>
           <el-descriptions-item label="账期">{{ detail.bill.billCycle }}</el-descriptions-item>
+          <el-descriptions-item label="账单币种">
+            <el-tag :type="currencyTagType(detail.bill.currency)" effect="plain" size="small">
+              {{ currencyLabel(detail.bill.currency) }}
+            </el-tag>
+          </el-descriptions-item>
           <el-descriptions-item label="账单状态">
             <dict-tag :options="crm_bill_status" :value="String(detail.bill.billStatus)" />
           </el-descriptions-item>
@@ -353,9 +374,9 @@
           <el-descriptions-item label="客户">{{ detail.bill.customerName }}</el-descriptions-item>
           <el-descriptions-item label="渠道">{{ detail.bill.supplierName }}</el-descriptions-item>
           <el-descriptions-item label="总token">{{ detail.bill.totalTokens }}</el-descriptions-item>
-          <el-descriptions-item label="应收总额">{{ formatAmount(detail.bill.totalSellAmount) }}</el-descriptions-item>
-          <el-descriptions-item label="总成本">{{ formatAmount(detail.bill.totalCostAmount) }}</el-descriptions-item>
-          <el-descriptions-item label="总毛利">{{ formatAmount(detail.bill.totalGrossProfit) }}</el-descriptions-item>
+          <el-descriptions-item label="应收总额">{{ formatAmount(detail.bill.totalSellAmount, detail.bill.currency) }}</el-descriptions-item>
+          <el-descriptions-item label="总成本">{{ formatAmount(detail.bill.totalCostAmount, detail.bill.currency) }}</el-descriptions-item>
+          <el-descriptions-item label="总毛利">{{ formatAmount(detail.bill.totalGrossProfit, detail.bill.currency) }}</el-descriptions-item>
           <el-descriptions-item label="复核人">{{ detail.bill.auditorName || "-" }}</el-descriptions-item>
           <el-descriptions-item label="复核时间">
             {{ parseTime(detail.bill.auditTime, '{y}-{m}-{d} {h}:{i}') || "-" }}
@@ -369,7 +390,7 @@
             <span v-else>-</span>
           </el-descriptions-item>
           <el-descriptions-item label="实结金额">
-            {{ detail.bill.settledAmount === null || detail.bill.settledAmount === undefined ? "-" : formatAmount(detail.bill.settledAmount) }}
+            {{ detail.bill.settledAmount === null || detail.bill.settledAmount === undefined ? "-" : formatAmount(detail.bill.settledAmount, detail.bill.currency) }}
           </el-descriptions-item>
           <el-descriptions-item label="结算时间">
             {{ parseTime(detail.bill.settleTime, '{y}-{m}-{d} {h}:{i}') || "-" }}
@@ -384,13 +405,13 @@
               <el-table-column label="模型编码" prop="productCode" min-width="140" show-overflow-tooltip />
               <el-table-column label="token" prop="totalTokens" width="100" />
               <el-table-column label="应收" width="150" show-overflow-tooltip>
-                <template #default="scope">{{ formatAmount(scope.row.sellAmount) }}</template>
+                <template #default="scope">{{ formatAmount(scope.row.sellAmount, detail.bill.currency) }}</template>
               </el-table-column>
               <el-table-column label="成本" width="150" show-overflow-tooltip>
-                <template #default="scope">{{ formatAmount(scope.row.costAmount) }}</template>
+                <template #default="scope">{{ formatAmount(scope.row.costAmount, detail.bill.currency) }}</template>
               </el-table-column>
               <el-table-column label="毛利" width="150" show-overflow-tooltip>
-                <template #default="scope">{{ formatAmount(scope.row.grossProfit) }}</template>
+                <template #default="scope">{{ formatAmount(scope.row.grossProfit, detail.bill.currency) }}</template>
               </el-table-column>
               <el-table-column label="调用时间" width="160">
                 <template #default="scope">{{ parseTime(scope.row.callTime, '{y}-{m}-{d} {h}:{i}') }}</template>
@@ -440,6 +461,7 @@ import {
 import { getSupplierOptions } from "@/api/crm/supplier"
 import { getCustomerOptions } from "@/api/crm/customer"
 import { parseTime } from "@/utils/ruoyi"
+import { CURRENCY_OPTIONS, currencyLabel, currencySymbol, currencyTagType } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
@@ -467,6 +489,7 @@ const queryParams = ref({
   supplierId: undefined,
   customerId: undefined,
   billCycle: undefined,
+  currency: undefined,
   statusList: []
 })
 
@@ -487,11 +510,16 @@ const BILL_STATUS = {
   DIFF_HANG: 4
 }
 
-function formatAmount(value) {
+/**
+ * 金额展示：多币种下必须带币种符号，第二个参数缺省时保持旧的纯数字格式，
+ * 避免影响未改造的调用点。
+ */
+function formatAmount(value, currency) {
   if (value === null || value === undefined || value === "") {
     return "-"
   }
-  return Number(value).toFixed(8)
+  const text = Number(value).toFixed(8)
+  return currency ? currencySymbol(currency) + text : text
 }
 
 function canAudit(row) {
@@ -540,6 +568,7 @@ function resetQuery() {
     supplierId: undefined,
     customerId: undefined,
     billCycle: undefined,
+    currency: undefined,
     statusList: []
   }
   getList()
@@ -580,14 +609,21 @@ function submitGenerate() {
     generateSubmitting.value = true
     generateBill({ ...generateForm.value }).then(res => {
       const r = res.data || {}
+      const warnings = Array.isArray(r.warnings) ? r.warnings : []
       if (Number(r.billCount) === 0) {
         proxy.$modal.msgWarning(
           `账期 ${r.billCycle || ""} 无可生成账单：该渠道没有待入账的成功用量，请先完成对账`
         )
       } else {
         proxy.$modal.msgSuccess(
-          `生成 ${r.billCount} 张账单，归集用量 ${r.usageCount} 条，应收合计 ${formatAmount(r.totalSellAmount)}`
+          `生成 ${r.billCount} 张账单，归集用量 ${r.usageCount} 条，应收合计 ${formatAmount(r.totalSellAmount, r.currency)}`
         )
+      }
+      // 合同币种与渠道币种不一致的合同会被跳过，必须显式提示，否则财务会误以为漏单
+      if (warnings.length) {
+        proxy.$alert(warnings.join("\n"), `有 ${r.currencyMismatchCount || warnings.length} 个合同因币种不一致未生成账单`, {
+          type: "warning"
+        })
       }
       generateOpen.value = false
       getList()
@@ -667,7 +703,7 @@ const settleForm = ref({})
 const settleAfterBalance = computed(() => {
   const balance = Number(settleForm.value.balance || 0)
   const amount = Number(settleForm.value.settledAmount || 0)
-  return formatAmount(balance - amount)
+  return formatAmount(balance - amount, settleForm.value.currency)
 })
 
 /** 余额是否不足：仅资金扣减且实结为正时需要判断 */
@@ -683,15 +719,19 @@ const settleInsufficient = computed(() => {
 })
 
 const settleDiff = computed(() =>
-  formatAmount(Number(settleForm.value.settledAmount || 0) - Number(settleForm.value.balance || 0))
+  formatAmount(
+    Number(settleForm.value.settledAmount || 0) - Number(settleForm.value.balance || 0),
+    settleForm.value.currency
+  )
 )
 
-/** 打开结算弹窗：先取客户可用余额，做扣款预演 */
+/** 打开结算弹窗：先取客户对应币种账户的可用余额，做扣款预演 */
 function openSettle(row) {
   settleForm.value = {
     billId: row.id,
     billNo: row.billNo,
     customerName: row.customerName,
+    currency: row.currency,
     billAmount: row.totalSellAmount,
     settledAmount: row.totalSellAmount,
     settleType: 1,
@@ -705,6 +745,10 @@ function openSettle(row) {
     const preview = res.data || {}
     if (preview.customerName) {
       settleForm.value.customerName = preview.customerName
+    }
+    // 预览返回的币种即账单币种，余额为该币种账户余额，禁止跨币种
+    if (preview.currency) {
+      settleForm.value.currency = preview.currency
     }
     if (preview.billAmount !== undefined && preview.billAmount !== null) {
       settleForm.value.billAmount = preview.billAmount
@@ -729,7 +773,7 @@ function submitSettle() {
     return
   }
   if (Number(settleForm.value.settleType) === 1 && amount > 0 && amount - Number(settleForm.value.balance) > 0) {
-    proxy.$modal.msgWarning("可用余额不足，请切换为线下收款或先充值")
+    proxy.$modal.msgWarning(`${currencyLabel(settleForm.value.currency)}账户可用余额不足，请切换为线下收款或先充值该币种账户`)
     return
   }
   settleSubmitting.value = true
@@ -741,8 +785,11 @@ function submitSettle() {
     remark: settleForm.value.remark
   }).then(res => {
     const result = res.data || {}
+    const currency = result.currency || settleForm.value.currency
     if (result.balanceAfter !== undefined && result.balanceAfter !== null) {
-      proxy.$modal.msgSuccess(`结算完成，扣款 ${formatAmount(result.deductAmount)}，账户余额 ${formatAmount(result.balanceAfter)}`)
+      proxy.$modal.msgSuccess(
+        `结算完成，扣款 ${formatAmount(result.deductAmount, currency)}，${currencyLabel(currency)}账户余额 ${formatAmount(result.balanceAfter, currency)}`
+      )
     } else {
       proxy.$modal.msgSuccess("结算完成（线下收款，未扣减余额）")
     }
@@ -867,6 +914,12 @@ getList()
 .text-success {
   color: var(--el-color-success);
   font-weight: 600;
+}
+
+.form-tip-inline {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
 }
 
 .detail-tabs {

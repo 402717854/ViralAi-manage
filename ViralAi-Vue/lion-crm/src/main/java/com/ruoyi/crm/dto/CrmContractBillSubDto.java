@@ -47,6 +47,10 @@ public class CrmContractBillSubDto extends BaseEntity
     @Excel(name = "账期")
     private String billCycle;
 
+    /** 账单币种，与父账单一致 */
+    @Excel(name = "币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
     /** 账单日期 */
     @JsonFormat(pattern = "yyyy-MM-dd")
     @Excel(name = "账单日期", width = 14)

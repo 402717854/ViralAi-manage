@@ -35,16 +35,18 @@ public interface ICrmFundService
      * 账户详情
      *
      * @param customerId 客户ID
+     * @param currency 币种，空值按人民币
      * @return 详情
      */
-    public CrmCustomerAccountDto selectAccountDetail(Long customerId);
+    public CrmCustomerAccountDto selectAccountDetail(Long customerId, String currency);
 
     /**
-     * 资金汇总（列表页顶部）
+     * 资金汇总（列表页顶部），按币种独立统计
      *
+     * @param currency 币种，空值按人民币
      * @return 汇总
      */
-    public CrmFundSummaryVo selectSummary();
+    public CrmFundSummaryVo selectSummary(String currency);
 
     /**
      * 流水分页

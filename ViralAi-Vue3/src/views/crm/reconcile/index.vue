@@ -12,11 +12,16 @@
           @change="loadBoard"
         />
       </el-col>
+      <el-col :span="3">
+        <el-select v-model="currency" style="width: 100%" @change="loadBoard">
+          <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-col>
       <el-col :span="2">
         <el-button type="primary" icon="Search" @click="loadBoard">查询</el-button>
       </el-col>
-      <el-col :span="12">
-        <span class="board-tip">统计口径：按网关调用时间归属账期，金额只统计匹配成功的用量；汇总明细以「客户 + 渠道」为统计基准</span>
+      <el-col :span="11">
+        <span class="board-tip">统计口径：按网关调用时间归属账期，金额只统计匹配成功的用量；汇总明细以「客户 + 渠道」为统计基准；人民币与美元分别统计，不做汇率折算</span>
       </el-col>
     </el-row>
 
@@ -110,10 +115,13 @@
 <script setup name="ReconcileBoard">
 import { getUsageBoard } from "@/api/crm/usage"
 import { parseTime } from "@/utils/ruoyi"
+import { CURRENCY_OPTIONS, currencySymbol } from "@/utils/crmCurrency"
 
 const loading = ref(false)
 const board = ref({ customerSupplierStats: [], supplierCostRank: [] })
 const billCycle = ref(parseTime(new Date(), "{y}-{m}"))
+/** 看板币种：人民币/美元各自独立统计，禁止跨币种加总 */
+const currency = ref("CNY")
 
 /** 汇总表前端分页：客户 × 渠道组合数可能上百行，后端一次返回全量供合计与翻页 */
 const statPage = ref(1)
@@ -145,9 +153,9 @@ function formatNumber(value) {
 
 function formatAmount(value) {
   if (value === null || value === undefined || value === "") {
-    return "0.00000000"
+    return currencySymbol(currency.value) + "0.00000000"
   }
-  return Number(value).toFixed(8)
+  return currencySymbol(currency.value) + Number(value).toFixed(8)
 }
 
 function formatRate(value) {
@@ -159,7 +167,7 @@ function formatRate(value) {
 
 function loadBoard() {
   loading.value = true
-  getUsageBoard(billCycle.value).then(res => {
+  getUsageBoard(billCycle.value, currency.value).then(res => {
     board.value = res.data || { customerSupplierStats: [], supplierCostRank: [] }
     // 换账期后行数会变，回到第一页避免停留在空页
     statPage.value = 1

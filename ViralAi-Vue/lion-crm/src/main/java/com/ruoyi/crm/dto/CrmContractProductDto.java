@@ -26,6 +26,9 @@ public class CrmContractProductDto
     /** 渠道ID，明细行必须指定（须属于合同客户的已关联渠道） */
     private Long supplierId;
 
+    /** 币种，跟随父合同，后端强制写入（前端只读） */
+    private String currency;
+
     /** 渠道名称（回显） */
     private String supplierName;
 

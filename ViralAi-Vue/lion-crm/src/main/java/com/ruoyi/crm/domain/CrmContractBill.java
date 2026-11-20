@@ -50,6 +50,14 @@ public class CrmContractBill extends BaseEntity
     /** 账期，格式 yyyy-MM */
     private String billCycle;
 
+    /**
+     * 账单币种 CNY/USD（合同快照）
+     *
+     * <p>结算只认账单上的币种，不回查合同：即使合同后续被改动，
+     * 历史账单的扣款账户也不会漂移。</p>
+     */
+    private String currency;
+
     /** 周期起始 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date startTime;

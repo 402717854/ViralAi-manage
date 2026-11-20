@@ -33,6 +33,9 @@ public class CrmCustomerRecharge extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 充值币种 CNY/USD，决定入账到哪个账户 */
+    private String currency;
+
     /** 充值金额 */
     private BigDecimal amount;
 

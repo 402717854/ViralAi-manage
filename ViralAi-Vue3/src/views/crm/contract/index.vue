@@ -44,6 +44,11 @@
           <el-option v-for="item in customerOptions" :key="item.id" :label="item.name" :value="item.id" />
         </el-select>
       </el-form-item>
+      <el-form-item label="计费币种" prop="currency">
+        <el-select v-model="queryParams.currency" placeholder="全部" clearable style="width: 120px">
+          <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="状态" prop="statusList">
         <el-select
           v-model="queryParams.statusList"
@@ -105,6 +110,13 @@
         </template>
       </el-table-column>
       <el-table-column label="客户" align="center" prop="consumerName" min-width="140" show-overflow-tooltip />
+      <el-table-column label="计费币种" align="center" width="100">
+        <template #default="scope">
+          <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+            {{ currencyLabel(scope.row.currency) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" align="center" width="100">
         <template #default="scope">
           <dict-tag :options="crm_contract_status" :value="String(scope.row.status)" />
@@ -264,6 +276,7 @@ import {
 } from "@/api/crm/contract"
 import { getSupplierOptions } from "@/api/crm/supplier"
 import { getCustomerOptions } from "@/api/crm/customer"
+import { CURRENCY_OPTIONS, currencyLabel, currencyTagType } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
@@ -289,6 +302,7 @@ const queryParams = ref({
   contractName: undefined,
   supplierId: undefined,
   consumerId: undefined,
+  currency: undefined,
   statusList: []
 })
 
@@ -389,6 +403,7 @@ function resetQuery() {
     contractName: undefined,
     supplierId: undefined,
     consumerId: undefined,
+    currency: undefined,
     statusList: []
   }
   getList()

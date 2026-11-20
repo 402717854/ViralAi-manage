@@ -18,6 +18,9 @@ public class CrmFundRefundVo
     /** 客户ID */
     private Long customerId;
 
+    /** 退款币种 CNY/USD，默认人民币；决定从哪个账户扣款 */
+    private String currency;
+
     /** 退款金额，必须大于 0 且不超过可用余额 */
     private BigDecimal amount;
 

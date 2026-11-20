@@ -30,6 +30,7 @@ import com.ruoyi.crm.dto.CrmUsageReconcileVo;
 import com.ruoyi.crm.dto.CrmUsageTrendVo;
 import com.ruoyi.crm.enums.BillDiffHandleStatusEnum;
 import com.ruoyi.crm.enums.BillDiffTypeEnum;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.enums.UsageMatchStatusEnum;
 import com.ruoyi.crm.mapper.CrmContractBillDiffMapper;
 import com.ruoyi.crm.mapper.CrmContractBillMapper;
@@ -291,21 +292,24 @@ public class CrmContractUsageServiceImpl implements ICrmContractUsageService
     }
 
     @Override
-    public CrmUsageBoardVo board(String billCycle)
+    public CrmUsageBoardVo board(String billCycle, String currency)
     {
         String cycle = CrmBillCycleUtils.normalize(billCycle);
+        // 一次只看一个币种：人民币与美元金额绝不相加，切换币种即整套指标重算
+        String currencyCode = CrmCurrencyEnum.normalize(currency);
         Date[] range = CrmBillCycleUtils.rangeOf(cycle);
         List<Long> scope = crmFinanceDataScope.scopeSupplierIds();
 
-        CrmUsageBoardVo board = crmContractUsageMapper.selectBoardSummary(range[0], range[1], scope);
+        CrmUsageBoardVo board = crmContractUsageMapper.selectBoardSummary(range[0], range[1], scope, currencyCode);
         if (board == null)
         {
             board = new CrmUsageBoardVo();
         }
         board.setBillCycle(cycle);
+        board.setCurrency(currencyCode);
 
         List<CrmCustomerSupplierStatVo> customerSupplierStats = crmContractUsageMapper
-                .selectCustomerSupplierStat(range[0], range[1], scope);
+                .selectCustomerSupplierStat(range[0], range[1], scope, currencyCode);
         for (CrmCustomerSupplierStatVo stat : customerSupplierStats)
         {
             stat.setProfitRate(rate(stat.getTotalGrossProfit(), stat.getTotalSellAmount()));
@@ -319,7 +323,7 @@ public class CrmContractUsageServiceImpl implements ICrmContractUsageService
         // 成本占比以概览的成本总额为分母，保证排行里各行占比之和不超过 100%（TOP10 截断属正常）
         BigDecimal totalCost = board.getTotalCostAmount();
         List<CrmSupplierCostRankVo> supplierCostRank = crmContractUsageMapper
-                .selectSupplierCostRank(range[0], range[1], scope, RANK_LIMIT);
+                .selectSupplierCostRank(range[0], range[1], scope, currencyCode, RANK_LIMIT);
         for (CrmSupplierCostRankVo rank : supplierCostRank)
         {
             rank.setCostRate(rate(rank.getTotalCostAmount(), totalCost));
@@ -338,13 +342,14 @@ public class CrmContractUsageServiceImpl implements ICrmContractUsageService
     }
 
     @Override
-    public List<CrmCustomerSupplierStatVo> selectCustomerSupplierStat(String billCycle)
+    public List<CrmCustomerSupplierStatVo> selectCustomerSupplierStat(String billCycle, String currency)
     {
         String cycle = CrmBillCycleUtils.normalize(billCycle);
+        String currencyCode = CrmCurrencyEnum.normalize(currency);
         Date[] range = CrmBillCycleUtils.rangeOf(cycle);
         List<Long> scope = crmFinanceDataScope.scopeSupplierIds();
         List<CrmCustomerSupplierStatVo> list = crmContractUsageMapper
-                .selectCustomerSupplierStat(range[0], range[1], scope);
+                .selectCustomerSupplierStat(range[0], range[1], scope, currencyCode);
         for (CrmCustomerSupplierStatVo stat : list)
         {
             stat.setProfitRate(rate(stat.getTotalGrossProfit(), stat.getTotalSellAmount()));
@@ -357,9 +362,10 @@ public class CrmContractUsageServiceImpl implements ICrmContractUsageService
     }
 
     @Override
-    public List<CrmUsageTrendVo> selectUsageTrend(String billCycle, Integer months)
+    public List<CrmUsageTrendVo> selectUsageTrend(String billCycle, Integer months, String currency)
     {
         String cycle = CrmBillCycleUtils.normalize(billCycle);
+        String currencyCode = CrmCurrencyEnum.normalize(currency);
         List<String> cycles = CrmBillCycleUtils.recentCycles(cycle, months == null ? TREND_MONTHS : months);
 
         // 一次查询覆盖整个区间：逐期调用 board 会额外触发账单数、待处理差异等统计，6 期就是 18 次查询
@@ -368,7 +374,7 @@ public class CrmContractUsageServiceImpl implements ICrmContractUsageService
         List<Long> scope = crmFinanceDataScope.scopeSupplierIds();
 
         Map<String, CrmUsageTrendVo> indexed = new HashMap<>();
-        for (CrmUsageTrendVo row : crmContractUsageMapper.selectUsageTrend(start, end, scope))
+        for (CrmUsageTrendVo row : crmContractUsageMapper.selectUsageTrend(start, end, scope, currencyCode))
         {
             indexed.put(row.getBillCycle(), row);
         }

@@ -23,11 +23,13 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.crm.domain.CrmContract;
 import com.ruoyi.crm.domain.CrmContractLog;
 import com.ruoyi.crm.domain.CrmContractProduct;
+import com.ruoyi.crm.domain.CrmSupplier;
 import com.ruoyi.crm.dto.CrmChannelProductDto;
 import com.ruoyi.crm.dto.CrmContractProductDto;
 import com.ruoyi.crm.dto.CrmSupplierAccountDto;
 import com.ruoyi.crm.enums.ContractActionEnum;
 import com.ruoyi.crm.enums.ContractStatusEnum;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.mapper.CrmContractLogMapper;
 import com.ruoyi.crm.mapper.CrmContractMapper;
 import com.ruoyi.crm.mapper.CrmContractProductMapper;
@@ -152,6 +154,20 @@ public class CrmContractProductServiceImpl implements ICrmContractProductService
         // 避免对账台账 crm_contract_usage.contract_product_id 因全量替换而悬空
         SaveStat stat = saveIncremental(contractId, existing, entities);
 
+        // 明细币种即合同币种：明细为空时保留合同原币种，不把合同清成默认值
+        if (!entities.isEmpty())
+        {
+            String targetCurrency = entities.get(0).getCurrency();
+            if (!CrmCurrencyEnum.normalize(targetCurrency)
+                    .equals(CrmCurrencyEnum.normalize(contract.getCurrency())))
+            {
+                CrmContract currencyUpdate = new CrmContract();
+                currencyUpdate.setId(contractId);
+                currencyUpdate.setCurrency(targetCurrency);
+                crmContractMapper.updateCrmContract(currencyUpdate);
+            }
+        }
+
         String content = StringUtils.format("维护模型明细，共 {} 条（新增 {} 条，更新 {} 条，删除 {} 条）",
                 entities.size(), stat.inserted, stat.updated, stat.removed);
         if (signed)
@@ -257,6 +273,9 @@ public class CrmContractProductServiceImpl implements ICrmContractProductService
         }
 
         Set<String> seenKeys = new HashSet<>();
+        // 同合同所有明细渠道必须同币种：一张账单按合同聚合，混币种会让应收与成本无法相减
+        String contractCurrency = null;
+        Map<Long, String> supplierCurrencyCache = new HashMap<>();
         for (int i = 0; i < list.size(); i++)
         {
             CrmContractProductDto dto = list.get(i);
@@ -319,9 +338,33 @@ public class CrmContractProductServiceImpl implements ICrmContractProductService
                 throw new ServiceException(StringUtils.format("第 {} 行模型重复，同一渠道同一模型只能添加一次", rowNo));
             }
 
+            // 渠道币种决定合同币种：同合同内出现不同币种渠道直接拒绝
+            String rowCurrency = supplierCurrencyCache.get(dto.getSupplierId());
+            if (rowCurrency == null)
+            {
+                CrmSupplier supplier = crmSupplierMapper.selectCrmSupplierById(dto.getSupplierId());
+                if (supplier == null)
+                {
+                    throw new ServiceException(StringUtils.format("第 {} 行所属渠道不存在或已删除", rowNo));
+                }
+                rowCurrency = CrmCurrencyEnum.normalize(supplier.getCurrency());
+                supplierCurrencyCache.put(dto.getSupplierId(), rowCurrency);
+            }
+            if (contractCurrency == null)
+            {
+                contractCurrency = rowCurrency;
+            }
+            else if (!contractCurrency.equals(rowCurrency))
+            {
+                throw new ServiceException(StringUtils.format(
+                        "第 {} 行渠道按{}计费，与合同币种{}不一致；同一合同的渠道必须全部为同一币种",
+                        rowNo, CrmCurrencyEnum.infoOf(rowCurrency), CrmCurrencyEnum.infoOf(contractCurrency)));
+            }
+
             CrmContractProduct entity = new CrmContractProduct();
             entity.setContractId(contractId);
             entity.setSupplierId(dto.getSupplierId());
+            entity.setCurrency(rowCurrency);
             entity.setSupplierAccountId(dto.getSupplierAccountId());
             entity.setProductId(dto.getProductId());
             entity.setCostDiscount(normalizeDiscount(dto.getCostDiscount(), "成本折扣", rowNo));

@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="id"             column="id"              />
         <result property="refundNo"       column="refund_no"       />
         <result property="customerId"     column="customer_id"     />
+        <result property="currency"       column="currency"        />
         <result property="amount"         column="amount"          />
         <result property="refundType"     column="refund_type"     />
         <result property="receiveName"    column="receive_name"    />
@@ -24,16 +25,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertRefund" parameterType="CrmCustomerRefund" useGeneratedKeys="true" keyProperty="id">
         insert into crm_customer_refund
-            (refund_no, customer_id, amount, refund_type, receive_name, receive_account, receive_bank,
+            (refund_no, customer_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
              reason, status, creator, create_time)
         values
-            (#{refundNo}, #{customerId}, #{amount}, #{refundType}, #{receiveName}, #{receiveAccount}, #{receiveBank},
+            (#{refundNo}, #{customerId}, #{currency}, #{amount}, #{refundType}, #{receiveName}, #{receiveAccount}, #{receiveBank},
              #{reason}, 0, #{creator}, sysdate())
     </insert>
 
     <select id="selectRefundList" parameterType="com.ruoyi.crm.dto.CrmCustomerRefundDto"
             resultType="com.ruoyi.crm.dto.CrmCustomerRefundDto">
-        select r.id, r.refund_no, r.customer_id, c.name as customer_name, r.amount, r.refund_type,
+        select r.id, r.refund_no, r.customer_id, r.currency, c.name as customer_name, r.amount, r.refund_type,
                r.receive_name, r.receive_account, r.receive_bank, r.reason,
                r.status, r.auditor, au.user_name as auditor_name, r.audit_time, r.audit_remark,
                r.creator, cr.user_name as creator_name, r.create_time
@@ -46,6 +47,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 and r.refund_no like concat('%', #{refundNo}, '%')
             </if>
             <if test="customerId != null"> and r.customer_id = #{customerId}</if>
+            <if test="currency != null and currency != ''"> and r.currency = #{currency}</if>
             <if test="customerName != null and customerName != ''">
                 and c.name like concat('%', #{customerName}, '%')
             </if>
@@ -64,14 +66,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectById" resultMap="CrmCustomerRefundResult">
-        select id, refund_no, customer_id, amount, refund_type, receive_name, receive_account, receive_bank,
+        select id, refund_no, customer_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
                reason, status, auditor, audit_time, audit_remark, creator, create_time
         from crm_customer_refund
         where id = #{id}
     </select>
 
     <select id="selectByIdForUpdate" resultMap="CrmCustomerRefundResult">
-        select id, refund_no, customer_id, amount, refund_type, receive_name, receive_account, receive_bank,
+        select id, refund_no, customer_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
                reason, status, auditor, audit_time, audit_remark, creator, create_time
         from crm_customer_refund
         where id = #{id}

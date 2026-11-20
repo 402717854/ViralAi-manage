@@ -37,6 +37,7 @@ create table if not exists crm_contract_bill_sub (
   customer_id         bigint(20)      not null                                 comment '客户ID',
   supplier_id         bigint(20)      not null                                 comment '渠道ID',
   supplier_account_id bigint(20)      not null default 0                       comment '渠道账户ID，0=未归属（与父账单口径一致，当前固定写0）',
+  currency            varchar(8)      not null default 'CNY'                   comment '币种快照，随父账单写入，不随合同后续变更',
   usage_count         int(11)         not null default 0                       comment '归集用量条数',
   total_tokens        bigint(20)      not null default 0                       comment '当日总token',
   total_sell_amount   decimal(20,8)   not null default 0.00000000              comment '当日应收金额',

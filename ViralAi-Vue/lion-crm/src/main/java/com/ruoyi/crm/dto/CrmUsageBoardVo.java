@@ -21,6 +21,9 @@ public class CrmUsageBoardVo
     /** 统计账期 yyyy-MM */
     private String billCycle;
 
+    /** 统计币种 CNY/USD：一次只看一个币种，不做跨币种合计 */
+    private String currency;
+
     /** 概览：调用次数 */
     private Long totalCalls;
 

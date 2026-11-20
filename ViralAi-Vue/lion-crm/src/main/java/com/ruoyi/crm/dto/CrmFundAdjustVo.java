@@ -18,6 +18,9 @@ public class CrmFundAdjustVo
     /** 客户ID */
     private Long customerId;
 
+    /** 调账币种 CNY/USD，默认人民币 */
+    private String currency;
+
     /** 调账金额，恒为正数，方向由 direction 决定 */
     private BigDecimal amount;
 

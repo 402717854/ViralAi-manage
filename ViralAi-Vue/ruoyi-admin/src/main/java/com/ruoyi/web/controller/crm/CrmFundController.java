@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ruoyi.common.annotation.Log;
@@ -80,19 +81,20 @@ public class CrmFundController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('crm:fund:list')")
     @GetMapping("/account/{customerId}")
-    public AjaxResult accountDetail(@PathVariable("customerId") Long customerId)
+    public AjaxResult accountDetail(@PathVariable("customerId") Long customerId,
+            @RequestParam(value = "currency", required = false) String currency)
     {
-        return success(crmFundService.selectAccountDetail(customerId));
+        return success(crmFundService.selectAccountDetail(customerId, currency));
     }
 
     /**
-     * 顶部汇总
+     * 顶部汇总：按币种独立统计，不做跨币种合计
      */
     @PreAuthorize("@ss.hasPermi('crm:fund:list')")
     @GetMapping("/summary")
-    public AjaxResult summary()
+    public AjaxResult summary(@RequestParam(value = "currency", required = false) String currency)
     {
-        return success(crmFundService.selectSummary());
+        return success(crmFundService.selectSummary(currency));
     }
 
     /**

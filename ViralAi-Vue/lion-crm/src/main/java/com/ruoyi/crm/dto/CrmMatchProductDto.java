@@ -34,6 +34,9 @@ public class CrmMatchProductDto
     /** 渠道账户ID（合同明细行，可为空表示历史未归属） */
     private Long supplierAccountId;
 
+    /** 合同计费币种，透传到用量台账用于按币种归集账单与统计 */
+    private String currency;
+
     /** 合同售卖折扣 */
     private BigDecimal sellDiscount;
 

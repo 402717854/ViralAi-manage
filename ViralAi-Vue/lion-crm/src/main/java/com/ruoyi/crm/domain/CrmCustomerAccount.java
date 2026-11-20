@@ -12,8 +12,12 @@ import lombok.Setter;
 /**
  * 客户资金账户对象 crm_customer_account
  *
- * <p>一个客户一个账户，跨合同、跨渠道共用余额。账户独立成表而非在 crm_customer 加列：
+ * <p>一个客户每个币种一个账户（人民币 / 美元），两账户余额、流水、累计口径完全独立，
+ * 跨合同、跨渠道共用同一币种账户的余额。账户独立成表而非在 crm_customer 加列：
  * 客户列表与下拉属于高频查询，且资金变动需锁账户行，不应连带锁客户主表。</p>
+ *
+ * <p>唯一键为 {@code (customer_id, currency)}，因此按客户取账户时必须同时带币种，
+ * 否则会拿到多条记录（见 {@code CrmCustomerAccountMapper}）。</p>
  *
  * @author ruoyi
  * @date 2026-11-20
@@ -29,6 +33,9 @@ public class CrmCustomerAccount extends BaseEntity
 
     /** 客户ID */
     private Long customerId;
+
+    /** 账户币种 CNY/USD，与客户ID共同构成账户唯一键 */
+    private String currency;
 
     /** 账面余额 */
     private BigDecimal balance;

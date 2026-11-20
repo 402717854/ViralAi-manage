@@ -119,30 +119,37 @@
             </template>
           </el-table-column>
           <el-table-column label="模型编码" align="center" prop="productCode" min-width="150" show-overflow-tooltip />
+          <el-table-column label="币种" align="center" width="90">
+            <template #default="scope">
+              <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+                {{ currencyLabel(scope.row.currency) }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="token" align="center" prop="totalTokens" width="110" />
           <el-table-column label="刊例价费用" align="center" width="150" show-overflow-tooltip>
             <template #default="scope">
-              <span>{{ formatAmount(scope.row.totalFees) }}</span>
+              <span>{{ formatAmount(scope.row.totalFees, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="折后费用" align="center" width="160" show-overflow-tooltip>
             <template #default="scope">
-              <span>{{ formatAmount(scope.row.actualFees) }}</span>
+              <span>{{ formatAmount(scope.row.actualFees, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="应收金额" align="center" width="150" show-overflow-tooltip>
             <template #default="scope">
-              <span>{{ formatAmount(scope.row.sellAmount) }}</span>
+              <span>{{ formatAmount(scope.row.sellAmount, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="成本金额" align="center" width="150" show-overflow-tooltip>
             <template #default="scope">
-              <span>{{ formatAmount(scope.row.costAmount) }}</span>
+              <span>{{ formatAmount(scope.row.costAmount, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="毛利" align="center" width="140" show-overflow-tooltip>
             <template #default="scope">
-              <span>{{ formatAmount(scope.row.grossProfit) }}</span>
+              <span>{{ formatAmount(scope.row.grossProfit, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="匹配状态" align="center" width="130">
@@ -567,16 +574,21 @@
         <el-descriptions-item label="合同编号">{{ usageDetail.contactNo || "-" }}</el-descriptions-item>
         <el-descriptions-item label="账单编号">{{ usageDetail.billNo || "-" }}</el-descriptions-item>
         <el-descriptions-item label="token">{{ usageDetail.totalTokens }}</el-descriptions-item>
-        <el-descriptions-item label="刊例价费用">{{ formatAmount(usageDetail.totalFees) }}</el-descriptions-item>
-        <el-descriptions-item label="折后费用">{{ formatAmount(usageDetail.actualFees) }}</el-descriptions-item>
+        <el-descriptions-item label="计费币种">
+          <el-tag :type="currencyTagType(usageDetail.currency)" effect="plain" size="small">
+            {{ currencyLabel(usageDetail.currency) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="刊例价费用">{{ formatAmount(usageDetail.totalFees, usageDetail.currency) }}</el-descriptions-item>
+        <el-descriptions-item label="折后费用">{{ formatAmount(usageDetail.actualFees, usageDetail.currency) }}</el-descriptions-item>
         <el-descriptions-item label="调用时间">{{ parseTime(usageDetail.callTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</el-descriptions-item>
-        <el-descriptions-item label="基准售价(千token)">{{ formatAmount(usageDetail.baseSellPrice) }}</el-descriptions-item>
+        <el-descriptions-item label="基准售价(千token)">{{ formatAmount(usageDetail.baseSellPrice, usageDetail.currency) }}</el-descriptions-item>
         <el-descriptions-item label="售价折扣">{{ usageDetail.sellDiscount ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="基准成本价(千token)">{{ formatAmount(usageDetail.baseCostPrice) }}</el-descriptions-item>
+        <el-descriptions-item label="基准成本价(千token)">{{ formatAmount(usageDetail.baseCostPrice, usageDetail.currency) }}</el-descriptions-item>
         <el-descriptions-item label="成本折扣">{{ usageDetail.costDiscount ?? "-" }}</el-descriptions-item>
-        <el-descriptions-item label="应收金额">{{ formatAmount(usageDetail.sellAmount) }}</el-descriptions-item>
-        <el-descriptions-item label="成本金额">{{ formatAmount(usageDetail.costAmount) }}</el-descriptions-item>
-        <el-descriptions-item label="毛利">{{ formatAmount(usageDetail.grossProfit) }}</el-descriptions-item>
+        <el-descriptions-item label="应收金额">{{ formatAmount(usageDetail.sellAmount, usageDetail.currency) }}</el-descriptions-item>
+        <el-descriptions-item label="成本金额">{{ formatAmount(usageDetail.costAmount, usageDetail.currency) }}</el-descriptions-item>
+        <el-descriptions-item label="毛利">{{ formatAmount(usageDetail.grossProfit, usageDetail.currency) }}</el-descriptions-item>
         <el-descriptions-item label="匹配说明" :span="2">{{ usageDetail.matchMsg || "-" }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
@@ -605,6 +617,7 @@ import { getSupplierOptions } from "@/api/crm/supplier"
 import { listSupplierAccount } from "@/api/crm/supplierAccount"
 import { getCustomerOptions } from "@/api/crm/customer"
 import { parseTime } from "@/utils/ruoyi"
+import { currencyLabel, currencySymbol, currencyTagType } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const { crm_usage_match_status, crm_usage_type } = proxy.useDict("crm_usage_match_status", "crm_usage_type")
@@ -654,12 +667,13 @@ const logQuery = ref({
 /** 匹配状态常量，与后端 UsageMatchStatusEnum 一致 */
 const MATCH_SUCCESS = 1
 
-/** 财务对账金额统一展示 8 位小数，与 decimal(20,8) 存储精度一致 */
-function formatAmount(value) {
+/** 财务对账金额统一展示 8 位小数，与 decimal(20,8) 存储精度一致；传币种时前缀符号 */
+function formatAmount(value, currency) {
   if (value === null || value === undefined || value === "") {
     return "-"
   }
-  return Number(value).toFixed(8)
+  const text = Number(value).toFixed(8)
+  return currency ? currencySymbol(currency) + text : text
 }
 
 function canRematch(row) {

@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="contractName"    column="contract_name"    />
         <result property="status"    column="status"    />
         <result property="contractEntity"    column="contract_entity"    />
+        <result property="currency"    column="currency"    />
         <result property="expireTime"    column="expire_time"    />
         <result property="auditTime"    column="audit_time"    />
         <result property="signTime"    column="sign_time"    />
@@ -28,7 +29,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectCrmContractVo">
-        select id, bus_id, consumer_id, contact_no, contract_name, status, contract_entity,
+        select id, bus_id, consumer_id, contact_no, contract_name, status, contract_entity, currency,
                expire_time, audit_time, sign_time, cancel_time, archive_time, audit_opinion, cancel_reason,
                remark, creator, create_time, updater, update_time, deleted
         from crm_contract
@@ -42,7 +43,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                   from crm_contract_product cp2
                   inner join crm_supplier s2 on cp2.supplier_id = s2.id
                  where cp2.contract_id = a.id and cp2.deleted = 0) as supplier_name,
-               a.contact_no, a.contract_name, a.status, a.contract_entity,
+               a.contact_no, a.contract_name, a.status, a.contract_entity, a.currency,
                a.expire_time, a.audit_time, a.sign_time, a.cancel_time, a.archive_time,
                a.audit_opinion, a.cancel_reason, a.remark,
                a.creator as creator_id, e.user_name as creator_name, c.user_name as updater_name,
@@ -70,6 +71,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="consumerId != null"> and a.consumer_id = #{consumerId}</if>
             <if test="busId != null"> and a.bus_id = #{busId}</if>
             <if test="status != null"> and a.status = #{status}</if>
+            <if test="currency != null and currency != ''"> and a.currency = #{currency}</if>
             <!-- 状态多选：前端以逗号分隔字符串传参 -->
             <if test="params.statusList != null and params.statusList != ''">
                 and find_in_set(a.status, #{params.statusList})
@@ -115,6 +117,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="contractName != null and contractName != ''">contract_name,</if>
             <if test="status != null">status,</if>
             <if test="contractEntity != null">contract_entity,</if>
+            <if test="currency != null">currency,</if>
             <if test="expireTime != null">expire_time,</if>
             <if test="remark != null">remark,</if>
             <if test="creator != null">creator,</if>
@@ -130,6 +133,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="contractName != null and contractName != ''">#{contractName},</if>
             <if test="status != null">#{status},</if>
             <if test="contractEntity != null">#{contractEntity},</if>
+            <if test="currency != null">#{currency},</if>
             <if test="expireTime != null">#{expireTime},</if>
             <if test="remark != null">#{remark},</if>
             <if test="creator != null">#{creator},</if>
@@ -148,6 +152,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="consumerId != null">consumer_id = #{consumerId},</if>
             <if test="contractName != null and contractName != ''">contract_name = #{contractName},</if>
             <if test="contractEntity != null">contract_entity = #{contractEntity},</if>
+            <if test="currency != null">currency = #{currency},</if>
             <if test="expireTime != null">expire_time = #{expireTime},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="updater != null">updater = #{updater},</if>

@@ -9,7 +9,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          明细查询走 (bill_id, call_time) 复合索引，不在此处关联台账 -->
     <select id="selectCrmContractBillSubList" parameterType="com.ruoyi.crm.dto.CrmContractBillSubDto"
             resultType="com.ruoyi.crm.dto.CrmContractBillSubDto">
-        select a.id, a.sub_bill_no, a.bill_id, a.bill_no, a.bill_cycle, a.bill_date,
+        select a.id, a.sub_bill_no, a.bill_id, a.bill_no, a.bill_cycle, a.currency, a.bill_date,
                a.contract_id, ct.contact_no, ct.contract_name,
                a.customer_id, cu.name as customer_name,
                a.supplier_id, s.name as supplier_name,
@@ -48,13 +48,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="batchInsertCrmContractBillSub" parameterType="java.util.List">
         insert into crm_contract_bill_sub (
-            sub_bill_no, bill_id, bill_no, bill_cycle, bill_date,
+            sub_bill_no, bill_id, bill_no, bill_cycle, currency, bill_date,
             contract_id, customer_id, supplier_id, supplier_account_id,
             usage_count, total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
             creator, create_time
         ) values
         <foreach collection="list" item="item" separator=",">
-            (#{item.subBillNo}, #{item.billId}, #{item.billNo}, #{item.billCycle}, #{item.billDate},
+            (#{item.subBillNo}, #{item.billId}, #{item.billNo}, #{item.billCycle}, #{item.currency}, #{item.billDate},
              #{item.contractId}, #{item.customerId}, #{item.supplierId},
              ifnull(#{item.supplierAccountId}, 0),
              ifnull(#{item.usageCount}, 0), ifnull(#{item.totalTokens}, 0),

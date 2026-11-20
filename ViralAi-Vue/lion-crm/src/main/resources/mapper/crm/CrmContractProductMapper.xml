@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="id"    column="id"    />
         <result property="contractId"    column="contract_id"    />
         <result property="supplierId"    column="supplier_id"    />
+        <result property="currency"    column="currency"    />
         <result property="supplierAccountId"    column="supplier_account_id"    />
         <result property="productId"    column="product_id"    />
         <result property="costDiscount"    column="cost_discount"    />
@@ -23,7 +24,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!-- 明细渠道由行承载，联查渠道名称与渠道账户名用于列表/详情展示 -->
     <select id="selectContractProductList" parameterType="Long" resultType="com.ruoyi.crm.dto.CrmContractProductDto">
-        select cp.id, cp.contract_id, cp.supplier_id, cp.supplier_account_id, cp.product_id,
+        select cp.id, cp.contract_id, cp.supplier_id, cp.currency, cp.supplier_account_id, cp.product_id,
                p.name as product_name, p.no as product_no, p.type as product_type,
                s.name as supplier_name,
                sa.account_name as supplier_account_name, sa.type as supplier_account_type,
@@ -37,7 +38,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectContractProductById" parameterType="Long" resultMap="CrmContractProductResult">
-        select id, contract_id, supplier_id, supplier_account_id, product_id, cost_discount, sell_discount,
+        select id, contract_id, supplier_id, currency, supplier_account_id, product_id, cost_discount, sell_discount,
                price_detail, remark, creator, create_time, updater, update_time, deleted
         from crm_contract_product
         where id = #{id} and deleted = 0
@@ -49,11 +50,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="batchInsertContractProduct">
         insert into crm_contract_product
-        (contract_id, supplier_id, supplier_account_id, product_id, cost_discount, sell_discount, price_detail, remark,
+        (contract_id, supplier_id, currency, supplier_account_id, product_id, cost_discount, sell_discount, price_detail, remark,
          creator, create_time, updater, update_time, deleted)
         values
         <foreach collection="list" item="item" separator=",">
-            (#{item.contractId}, #{item.supplierId}, #{item.supplierAccountId}, #{item.productId},
+            (#{item.contractId}, #{item.supplierId}, #{item.currency}, #{item.supplierAccountId}, #{item.productId},
              #{item.costDiscount}, #{item.sellDiscount}, #{item.priceDetail}, #{item.remark},
              #{item.creator}, #{item.createTime}, #{item.updater}, #{item.updateTime}, 0)
         </foreach>
@@ -73,6 +74,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update crm_contract_product
         <set>
             <if test="supplierAccountId != null">supplier_account_id = #{supplierAccountId},</if>
+            <if test="currency != null">currency = #{currency},</if>
             <if test="costDiscount != null">cost_discount = #{costDiscount},</if>
             <if test="sellDiscount != null">sell_discount = #{sellDiscount},</if>
             price_detail = #{priceDetail},
@@ -81,6 +83,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateTime != null">update_time = #{updateTime},</if>
         </set>
         where id = #{id} and contract_id = #{contractId}
+    </update>
+
+    <!-- 按合同对齐明细币种：只改不一致的行，避免每次提交审批写全表 -->
+    <update id="updateProductCurrencyByContract">
+        update crm_contract_product
+           set currency = #{currency}, update_time = sysdate()
+         where contract_id = #{contractId} and deleted = 0
+           and (currency is null or currency &lt;&gt; #{currency})
     </update>
 
     <delete id="deleteContractProductByIds">

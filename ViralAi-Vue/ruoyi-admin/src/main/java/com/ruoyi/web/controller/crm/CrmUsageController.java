@@ -132,9 +132,10 @@ public class CrmUsageController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('crm:usage:stat')")
     @GetMapping("/board")
-    public AjaxResult board(@RequestParam(value = "billCycle", required = false) String billCycle)
+    public AjaxResult board(@RequestParam(value = "billCycle", required = false) String billCycle,
+                            @RequestParam(value = "currency", required = false) String currency)
     {
-        CrmUsageBoardVo board = crmContractUsageService.board(billCycle);
+        CrmUsageBoardVo board = crmContractUsageService.board(billCycle, currency);
         return success(board);
     }
 
@@ -147,9 +148,10 @@ public class CrmUsageController extends BaseController
     @PreAuthorize("@ss.hasPermi('crm:usage:stat')")
     @GetMapping("/board/trend")
     public AjaxResult boardTrend(@RequestParam(value = "billCycle", required = false) String billCycle,
-                                 @RequestParam(value = "months", required = false, defaultValue = "6") Integer months)
+                                 @RequestParam(value = "months", required = false, defaultValue = "6") Integer months,
+                                 @RequestParam(value = "currency", required = false) String currency)
     {
-        List<CrmUsageTrendVo> list = crmContractUsageService.selectUsageTrend(billCycle, months);
+        List<CrmUsageTrendVo> list = crmContractUsageService.selectUsageTrend(billCycle, months, currency);
         return success(list);
     }
 
@@ -161,9 +163,10 @@ public class CrmUsageController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('crm:usage:stat')")
     @GetMapping({"/customer-supplier-stat", "/supplier-stat"})
-    public AjaxResult customerSupplierStat(@RequestParam(value = "billCycle", required = false) String billCycle)
+    public AjaxResult customerSupplierStat(@RequestParam(value = "billCycle", required = false) String billCycle,
+                                          @RequestParam(value = "currency", required = false) String currency)
     {
-        List<CrmCustomerSupplierStatVo> list = crmContractUsageService.selectCustomerSupplierStat(billCycle);
+        List<CrmCustomerSupplierStatVo> list = crmContractUsageService.selectCustomerSupplierStat(billCycle, currency);
         return success(list);
     }
 

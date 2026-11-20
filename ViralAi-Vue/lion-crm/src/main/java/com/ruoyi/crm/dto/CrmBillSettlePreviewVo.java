@@ -32,6 +32,9 @@ public class CrmBillSettlePreviewVo
     /** 客户名称 */
     private String customerName;
 
+    /** 账单币种 CNY/USD，决定扣哪个账户 */
+    private String currency;
+
     /** 应付金额 */
     private BigDecimal billAmount;
 

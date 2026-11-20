@@ -13,6 +13,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.crm.domain.CrmCustomerAccount;
 import com.ruoyi.crm.domain.CrmCustomerAccountFlow;
 import com.ruoyi.crm.dto.CrmFundChangeCmd;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.enums.CustomerFundBizTypeEnum;
 import com.ruoyi.crm.mapper.CrmCustomerAccountFlowMapper;
 import com.ruoyi.crm.mapper.CrmCustomerAccountMapper;
@@ -24,6 +25,10 @@ import com.ruoyi.crm.mapper.CrmCustomerAccountMapper;
  * 由本类统一完成「锁账户 → 校验余额 → 写流水 → 更新余额」。
  * 禁止任何业务代码直接 update 余额：绕过账本必然导致流水与余额不一致，
  * 而账实一致是这套系统唯一不能妥协的指标。</p>
+ *
+ * <p>多币种下账户按 {@code (customerId, currency)} 定位：人民币与美元账户完全独立，
+ * 余额不足直接失败，<b>不做任何跨币种抵扣或折算</b>。撤销类操作传入
+ * {@code accountId} 走原路退回，避免账户结构变化后退错账户。</p>
  *
  * <p>并发控制采用悲观锁（账户行 for update）：结算频率低（每月每客户几张账单），
  * 冲突极少，行锁比乐观锁重试逻辑更简单可靠；version 作为漏加锁写路径的兜底。</p>
@@ -47,52 +52,60 @@ public class CrmCustomerFundLedger
     private CrmFundNoGenerator crmFundNoGenerator;
 
     /**
-     * 查询可用余额（账户不存在视为 0）
+     * 查询指定币种账户的可用余额（账户不存在视为 0）
      *
      * @param customerId 客户ID
+     * @param currency 币种，空值按人民币
      * @return 可用余额
      */
-    public BigDecimal availableBalance(Long customerId)
+    public BigDecimal availableBalance(Long customerId, String currency)
     {
         if (customerId == null)
         {
             return BigDecimal.ZERO;
         }
-        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerId(customerId);
+        String normalized = CrmCurrencyEnum.normalize(currency);
+        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerId(customerId, normalized);
         return account == null ? BigDecimal.ZERO : account.available();
     }
 
     /**
-     * 校验余额是否充足
+     * 校验指定币种账户余额是否充足
      *
      * @param customerId 客户ID
+     * @param currency 币种
      * @param amount 需要的金额
      */
-    public void assertSufficient(Long customerId, BigDecimal amount)
+    public void assertSufficient(Long customerId, String currency, BigDecimal amount)
     {
-        BigDecimal available = availableBalance(customerId);
+        BigDecimal available = availableBalance(customerId, currency);
         if (available.compareTo(amount) < 0)
         {
-            throw new ServiceException(String.format("客户可用余额不足：可用 %s，本次需扣减 %s",
-                    available.toPlainString(), amount.toPlainString()));
+            throw new ServiceException(String.format("%s账户可用余额不足：可用 %s，本次需扣减 %s",
+                    CrmCurrencyEnum.infoOf(currency), available.toPlainString(), amount.toPlainString()));
         }
     }
 
     /**
-     * 确保账户存在（首次充值时自动开户）
+     * 确保账户存在（首次充值 / 首次结算时按需开户）
+     *
+     * <p>不预建两个币种的空账户：空账户会让财务误以为客户已在该币种开户。</p>
      *
      * @param customerId 客户ID
+     * @param currency 币种
      * @return 账户
      */
-    public CrmCustomerAccount ensureAccount(Long customerId)
+    public CrmCustomerAccount ensureAccount(Long customerId, String currency)
     {
-        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerId(customerId);
+        String normalized = CrmCurrencyEnum.normalize(currency);
+        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerId(customerId, normalized);
         if (account != null)
         {
             return account;
         }
         CrmCustomerAccount created = new CrmCustomerAccount();
         created.setCustomerId(customerId);
+        created.setCurrency(normalized);
         created.setBalance(BigDecimal.ZERO);
         created.setFrozenAmount(BigDecimal.ZERO);
         created.setTotalRecharge(BigDecimal.ZERO);
@@ -107,8 +120,8 @@ public class CrmCustomerFundLedger
         }
         catch (DuplicateKeyException e)
         {
-            // 并发开户：唯一键 uk_customer_id 兜底，回查即可
-            return crmCustomerAccountMapper.selectByCustomerId(customerId);
+            // 并发开户：唯一键 uk_customer_currency 兜底，回查即可
+            return crmCustomerAccountMapper.selectByCustomerId(customerId, normalized);
         }
     }
 
@@ -116,19 +129,37 @@ public class CrmCustomerFundLedger
      * 锁定账户（不存在则先开户再锁）
      *
      * @param customerId 客户ID
+     * @param currency 币种
      * @return 已加行锁的账户
      */
-    private CrmCustomerAccount lockAccount(Long customerId)
+    private CrmCustomerAccount lockAccount(Long customerId, String currency)
     {
-        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerIdForUpdate(customerId);
+        String normalized = CrmCurrencyEnum.normalize(currency);
+        CrmCustomerAccount account = crmCustomerAccountMapper.selectByCustomerIdForUpdate(customerId, normalized);
         if (account == null)
         {
-            ensureAccount(customerId);
-            account = crmCustomerAccountMapper.selectByCustomerIdForUpdate(customerId);
+            ensureAccount(customerId, normalized);
+            account = crmCustomerAccountMapper.selectByCustomerIdForUpdate(customerId, normalized);
         }
         if (account == null)
         {
             throw new ServiceException("客户资金账户初始化失败，请重试");
+        }
+        return account;
+    }
+
+    /**
+     * 按账户ID锁定（撤销类操作原路退回）
+     *
+     * @param accountId 账户ID
+     * @return 已加行锁的账户
+     */
+    private CrmCustomerAccount lockAccountById(Long accountId)
+    {
+        CrmCustomerAccount account = crmCustomerAccountMapper.selectByIdForUpdate(accountId);
+        if (account == null)
+        {
+            throw new ServiceException("原资金账户不存在，无法原路退回，请人工核对账目");
         }
         return account;
     }
@@ -160,11 +191,15 @@ public class CrmCustomerFundLedger
         {
             throw new ServiceException("业务单据ID不能为空");
         }
+        String currency = CrmCurrencyEnum.normalize(cmd.getCurrency());
 
-        CrmCustomerAccount account = lockAccount(cmd.getCustomerId());
+        // 指定 accountId 时按账户锁定（撤销退回），否则按客户 + 币种定位
+        CrmCustomerAccount account = cmd.getAccountId() == null
+                ? lockAccount(cmd.getCustomerId(), currency)
+                : lockAccountById(cmd.getAccountId());
         if (account.getStatus() != null && account.getStatus() == 0)
         {
-            throw new ServiceException("客户资金账户已冻结，不能发生资金变动");
+            throw new ServiceException("客户" + CrmCurrencyEnum.infoOf(account.getCurrency()) + "账户已冻结，不能发生资金变动");
         }
 
         // 幂等预检：数据库唯一键 uk_biz 是最终保证，这里只是为了给出可读提示
@@ -179,14 +214,16 @@ public class CrmCustomerFundLedger
         BigDecimal after = bizType.isIncome() ? before.add(amount) : before.subtract(amount);
         if (!bizType.isIncome() && after.compareTo(BigDecimal.ZERO) < 0)
         {
-            throw new ServiceException(String.format("客户可用余额不足：当前余额 %s，本次需扣减 %s",
-                    before.toPlainString(), amount.toPlainString()));
+            throw new ServiceException(String.format("%s账户可用余额不足：当前余额 %s，本次需扣减 %s",
+                    CrmCurrencyEnum.infoOf(account.getCurrency()), before.toPlainString(), amount.toPlainString()));
         }
 
         CrmCustomerAccountFlow flow = new CrmCustomerAccountFlow();
         flow.setFlowNo(crmFundNoGenerator.generateFlowNo());
         flow.setAccountId(account.getId());
-        flow.setCustomerId(cmd.getCustomerId());
+        flow.setCustomerId(account.getCustomerId());
+        // 流水币种一律取账户币种，保证与账户天然一致，避免调用方传错
+        flow.setCurrency(account.getCurrency());
         flow.setBizType(bizType.getCode());
         flow.setBizId(cmd.getBizId());
         flow.setBizNo(cmd.getBizNo());

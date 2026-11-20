@@ -22,6 +22,15 @@ public class CrmBillGenerateResultVo
     /** 渠道ID */
     private Long supplierId;
 
+    /** 渠道计费币种，本批账单的币种（同一渠道只会有一个币种） */
+    private String currency;
+
+    /** 因合同/渠道币种不一致而跳过的合同数（不生成金额存疑的账单） */
+    private Integer currencyMismatchCount;
+
+    /** 跳过说明，逐条列出被跳过的合同与原因，供前端提示人工处理 */
+    private List<String> warnings;
+
     /** 新生成账单数 */
     private Integer billCount;
 

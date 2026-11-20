@@ -32,6 +32,9 @@ public class CrmCustomerRefund extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 退款币种 CNY/USD，必须与扣款账户币种一致 */
+    private String currency;
+
     /** 退款金额 */
     private BigDecimal amount;
 

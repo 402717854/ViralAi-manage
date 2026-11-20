@@ -28,6 +28,9 @@ public class CrmSupplierVo
     /** 渠道类型：1 自营，2 三方；新增时为空由数据库默认值（1 自营）兜底 */
     private Integer supplierType;
 
+    /** 计费币种 CNY/USD，默认人民币；被合同引用后不可变更 */
+    private String currency;
+
     /** 负责人 */
     private String ownerUser;
 

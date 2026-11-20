@@ -31,6 +31,9 @@ public class CrmCustomerFundAdjust extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 调账币种 CNY/USD，决定调整哪个账户 */
+    private String currency;
+
     /** 调账金额（正数） */
     private BigDecimal amount;
 

@@ -104,18 +104,25 @@
       <el-table-column label="合同编号" align="center" prop="contactNo" min-width="190" show-overflow-tooltip />
       <el-table-column label="客户" align="center" prop="customerName" min-width="130" show-overflow-tooltip />
       <el-table-column label="渠道" align="center" prop="supplierName" min-width="120" show-overflow-tooltip />
+      <el-table-column label="币种" align="center" width="90">
+        <template #default="scope">
+          <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+            {{ currencyLabel(scope.row.currency) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="用量条数" align="center" prop="usageCount" width="100" />
       <el-table-column label="token" align="center" prop="totalTokens" width="120">
         <template #default="scope">{{ formatNumber(scope.row.totalTokens) }}</template>
       </el-table-column>
       <el-table-column label="应收" align="center" prop="totalSellAmount" width="155" show-overflow-tooltip>
-        <template #default="scope">{{ formatAmount(scope.row.totalSellAmount) }}</template>
+        <template #default="scope">{{ formatAmount(scope.row.totalSellAmount, scope.row.currency) }}</template>
       </el-table-column>
       <el-table-column label="成本" align="center" prop="totalCostAmount" width="155" show-overflow-tooltip>
-        <template #default="scope">{{ formatAmount(scope.row.totalCostAmount) }}</template>
+        <template #default="scope">{{ formatAmount(scope.row.totalCostAmount, scope.row.currency) }}</template>
       </el-table-column>
       <el-table-column label="毛利" align="center" prop="totalGrossProfit" width="155" show-overflow-tooltip>
-        <template #default="scope">{{ formatAmount(scope.row.totalGrossProfit) }}</template>
+        <template #default="scope">{{ formatAmount(scope.row.totalGrossProfit, scope.row.currency) }}</template>
       </el-table-column>
       <el-table-column label="账单状态" align="center" width="110">
         <template #default="scope">
@@ -143,6 +150,7 @@
 import { listBillSub, getBill } from "@/api/crm/bill"
 import { getSupplierOptions } from "@/api/crm/supplier"
 import { parseTime } from "@/utils/ruoyi"
+import { currencyLabel, currencySymbol, currencyTagType } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const { crm_bill_status } = proxy.useDict("crm_bill_status")
@@ -187,11 +195,13 @@ function formatNumber(value) {
   return Number(value).toLocaleString()
 }
 
-function formatAmount(value) {
+/** 金额展示：带币种符号，子账单币种随父账单快照 */
+function formatAmount(value, currency) {
   if (value === null || value === undefined || value === "") {
     return "-"
   }
-  return Number(value).toFixed(8)
+  const text = Number(value).toFixed(8)
+  return currency ? currencySymbol(currency) + text : text
 }
 
 function buildQuery() {

@@ -69,6 +69,26 @@
         </el-row>
         <el-row :gutter="20">
           <el-col :span="12">
+            <el-form-item label="计费币种">
+              <div class="currency-box">
+                <el-tag v-if="rowCurrencies.length === 1" :type="currencyTagType(rowCurrencies[0])" effect="plain">
+                  {{ currencyLabel(rowCurrencies[0]) }}计费
+                </el-tag>
+                <el-tag v-else-if="rowCurrencies.length > 1" type="danger" effect="plain">币种冲突</el-tag>
+                <el-tag v-else type="info" effect="plain">待定</el-tag>
+                <span class="hint">
+                  {{ rowCurrencies.length
+                    ? "由明细行的渠道币种决定，保存时服务端以渠道为准回写，不可手工修改"
+                    : "添加渠道模型后自动带出，由渠道的计费币种决定" }}
+                </span>
+              </div>
+              <div v-if="rowCurrencies.length > 1" class="currency-warn">
+                同一合同的多条明细行渠道币种不一致（{{ rowCurrencies.map(currencyLabel).join(" / ") }}），
+                该合同将无法提交，请只保留同一币种的渠道
+              </div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="到期时间" prop="expireTime">
               <el-date-picker
                 v-model="form.expireTime"
@@ -79,9 +99,16 @@
               />
             </el-form-item>
           </el-col>
+        </el-row>
+        <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="状态">
               <el-tag :type="statusTagType" size="small">{{ statusLabel }}</el-tag>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item v-if="form.currencyLocked" label="币种状态">
+              <el-tag type="info" size="small">已锁定：合同已提交，计费币种不可变更</el-tag>
             </el-form-item>
           </el-col>
         </el-row>
@@ -115,6 +142,13 @@
       <el-table v-if="rows.length" :data="rows" border size="small">
         <el-table-column label="渠道" min-width="140" show-overflow-tooltip>
           <template #default="scope">{{ scope.row.supplierName || "-" }}</template>
+        </el-table-column>
+        <el-table-column label="计费币种" width="100" align="center">
+          <template #default="scope">
+            <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+              {{ currencyLabel(scope.row.currency) }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="渠道账户" min-width="180">
           <template #default="scope">
@@ -215,10 +249,16 @@
             <el-option
               v-for="item in channelOptions"
               :key="item.supplierId"
-              :label="item.supplierName || item.supplierId"
+              :label="`${item.supplierName || item.supplierId}${item.currency ? '（' + currencyLabel(item.currency) + '）' : ''}`"
               :value="item.supplierId"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="addForm.supplierId" label="计费币种">
+          <el-tag :type="currencyTagType(addCurrency)" effect="plain">{{ currencyLabel(addCurrency) }}计费</el-tag>
+          <span v-if="addCurrencyConflict" class="currency-warn-inline">
+            与本合同已有明细的{{ rowCurrencies.map(currencyLabel).join(" / ") }}币种不一致，保存会被拒绝
+          </span>
         </el-form-item>
         <el-form-item label="渠道账户" prop="supplierAccountId">
           <el-select
@@ -315,6 +355,7 @@
 import { getContract, initContract, saveContract, submitAudit, batchSaveContractProduct } from "@/api/crm/contract"
 import { listBusiness } from "@/api/crm/business"
 import { getChannelProductOptions, getChannelAccountOptions } from "@/api/crm/supplier"
+import { currencyLabel, currencyTagType, normalizeCurrency } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
@@ -499,16 +540,44 @@ const addAccountOptions = computed(() =>
   accountsOfSupplier(addForm.value.supplierId).map(item => ({ id: item.id, label: accountLabel(item) }))
 )
 
-/** 客户可选的渠道（由渠道-模型组合去重得到） */
+/** 客户可选的渠道（由渠道-模型组合去重得到），带上渠道币种供明细即时提示 */
 const channelOptions = computed(() => {
   const map = new Map()
   channelProducts.value.forEach(item => {
     if (item.supplierId != null && !map.has(item.supplierId)) {
-      map.set(item.supplierId, { supplierId: item.supplierId, supplierName: item.supplierName })
+      map.set(item.supplierId, {
+        supplierId: item.supplierId,
+        supplierName: item.supplierName,
+        currency: item.currency
+      })
     }
   })
   return Array.from(map.values())
 })
+
+/** 已选明细行涉及的渠道币种（去重），合同币种以渠道币种为第一事实来源 */
+const rowCurrencies = computed(() => {
+  const set = new Set()
+  rows.value.forEach(row => {
+    if (!row.supplierId) {
+      return
+    }
+    const hit = channelOptions.value.find(item => String(item.supplierId) === String(row.supplierId))
+    set.add(normalizeCurrency(hit ? hit.currency : row.currency))
+  })
+  return Array.from(set)
+})
+
+/** 添加弹窗中所选渠道的币种 */
+const addCurrency = computed(() => {
+  const hit = channelOptions.value.find(item => String(item.supplierId) === String(addForm.value.supplierId))
+  return normalizeCurrency(hit ? hit.currency : null)
+})
+
+/** 添加弹窗币种与已存在明细币种冲突提示（前端提前提示，后端保存时强校验） */
+const addCurrencyConflict = computed(() =>
+  rowCurrencies.value.length > 0 && !rowCurrencies.value.includes(addCurrency.value)
+)
 
 /** 模型展示名：按「渠道 + 模型」定位 */
 function modelLabel(productId, supplierId) {
@@ -640,6 +709,7 @@ function confirmAddProduct() {
     rows.value.push({
       supplierId: hit.supplierId,
       supplierName: hit.supplierName,
+      currency: normalizeCurrency(hit.currency),
       supplierAccountId: accountHit.id,
       supplierAccountName: accountHit.accountName || "",
       productId: hit.id,
@@ -709,6 +779,13 @@ function validateRows(requireAtLeastOne) {
   }
   if (duplicateNames.value.length) {
     proxy.$modal.msgError(`存在重复模型：${duplicateNames.value.join("、")}`)
+    return false
+  }
+  // 币种一致性：一份合同只能有一个计费币种，否则无法确定结算时扣减哪个账户
+  if (rowCurrencies.value.length > 1) {
+    proxy.$modal.msgError(
+      `明细行渠道币种不一致（${rowCurrencies.value.map(currencyLabel).join(" / ")}），一份合同只能挂同一计费币种的渠道`
+    )
     return false
   }
   for (let i = 0; i < rows.value.length; i++) {
@@ -848,12 +925,16 @@ function applyDetail(data) {
   form.value.expireTime = data.expireTime
   form.value.remark = data.remark || ""
   form.value.status = data.status
+  // 计费币种与锁定状态：合同提交后币种不可变更，前端只做展示
+  form.value.currency = normalizeCurrency(data.currency)
+  form.value.currencyLocked = !!data.currencyLocked
   if (data.busName) {
     busOptions.value = [{ id: data.busId, name: data.busName }]
   }
   rows.value = (data.products || []).map(item => ({
     supplierId: item.supplierId,
     supplierName: item.supplierName,
+    currency: normalizeCurrency(item.currency),
     supplierAccountId: item.supplierAccountId,
     supplierAccountName: item.supplierAccountName,
     productId: item.productId,
@@ -950,6 +1031,25 @@ init()
   font-size: 12px;
   font-weight: 400;
   color: var(--el-text-color-secondary);
+}
+
+.currency-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.currency-warn {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--el-color-danger);
+}
+
+.currency-warn-inline {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--el-color-danger);
 }
 
 .model-name {

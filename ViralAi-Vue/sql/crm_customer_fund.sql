@@ -15,6 +15,7 @@
 create table if not exists crm_customer_account (
   id             bigint(20)     not null auto_increment                  comment '主键',
   customer_id    bigint(20)     not null                                 comment '客户ID crm_customer.id',
+  currency       varchar(8)     not null default 'CNY'                   comment '账户币种 CNY人民币 USD美元（不做汇率折算）',
   balance        decimal(20,8)  not null default 0.00000000              comment '账面余额',
   frozen_amount  decimal(20,8)  not null default 0.00000000              comment '冻结金额（当前未启用，保留字段）',
   total_recharge decimal(20,8)  not null default 0.00000000              comment '累计充值',
@@ -26,8 +27,8 @@ create table if not exists crm_customer_account (
   create_time    datetime       not null default current_timestamp       comment '创建时间',
   update_time    datetime       default null on update current_timestamp comment '更新时间',
   primary key (id),
-  unique key uk_customer_id (customer_id)
-) engine=innodb auto_increment=1 comment='客户资金账户';
+  unique key uk_customer_currency (customer_id, currency)
+) engine=innodb auto_increment=1 comment='客户资金账户（按币种）';
 
 -- ----------------------------
 -- 2、客户资金流水（只增不改，错误用反向流水冲正）
@@ -38,6 +39,7 @@ create table if not exists crm_customer_account_flow (
   flow_no        varchar(64)    not null                                 comment '流水号 FL-{yyyyMMdd}-{6位序列}',
   account_id     bigint(20)     not null                                 comment '账户ID',
   customer_id    bigint(20)     not null                                 comment '客户ID（冗余，便于按客户检索）',
+  currency       varchar(8)     not null default 'CNY'                   comment '账户币种，取自所属账户，用于按币种过滤与统计',
   biz_type       tinyint(4)     not null                                 comment '1充值 2结算扣款 3退款 4人工调增 5人工调减 6冲销退回 7期初余额 8结算撤销',
   biz_id         bigint(20)     not null                                 comment '业务单据ID（充值单/账单/退款单/原流水）',
   biz_no         varchar(64)    default null                             comment '业务单据编号（冗余便于展示）',
@@ -67,6 +69,7 @@ create table if not exists crm_customer_recharge (
   id             bigint(20)     not null auto_increment                  comment '主键',
   recharge_no    varchar(64)    not null                                 comment '充值单号 RC-{yyyyMMdd}-{6位序列}',
   customer_id    bigint(20)     not null                                 comment '客户ID',
+  currency       varchar(8)     not null default 'CNY'                   comment '入账币种，决定计入客户哪个币种账户',
   amount         decimal(20,8)  not null                                 comment '充值金额',
   pay_type       tinyint(4)     not null default 1                       comment '1对公转账 2在线支付 3现金 4其他',
   payer_name     varchar(200)   default null                             comment '付款方名称',
@@ -96,6 +99,7 @@ create table if not exists crm_customer_refund (
   id              bigint(20)     not null auto_increment                 comment '主键',
   refund_no       varchar(64)    not null                                comment '退款单号 RF-{yyyyMMdd}-{6位序列}',
   customer_id     bigint(20)     not null                                comment '客户ID',
+  currency        varchar(8)     not null default 'CNY'                  comment '退款币种，只从该币种账户扣减',
   amount          decimal(20,8)  not null                                comment '退款金额',
   refund_type     tinyint(4)     not null default 1                      comment '1原路退回 2其他方式',
   receive_name    varchar(200)   default null                            comment '收款户名',
@@ -124,6 +128,7 @@ create table if not exists crm_customer_fund_adjust (
   id          bigint(20)     not null auto_increment                  comment '主键',
   adjust_no   varchar(64)    not null                                 comment '调账单号 AD-{yyyyMMdd}-{6位序列}',
   customer_id bigint(20)     not null                                 comment '客户ID',
+  currency    varchar(8)     not null default 'CNY'                   comment '调账币种，决定调整客户哪个币种账户',
   amount      decimal(20,8)  not null                                 comment '调账金额（正数）',
   direction   tinyint(4)     not null                                 comment '1调增 2调减',
   reason      varchar(500)   not null                                 comment '调账原因',

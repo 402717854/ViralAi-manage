@@ -34,30 +34,30 @@ export function rematchUsage(id) {
   })
 }
 
-// 渠道对账看板
-export function getUsageBoard(billCycle) {
+// 渠道对账看板（按币种独立统计，currency 缺省人民币）
+export function getUsageBoard(billCycle, currency) {
   return request({
     url: '/crm/usage/board',
     method: 'get',
-    params: { billCycle }
+    params: { billCycle, currency }
   })
 }
 
 // 用量趋势（近 N 期，默认 6 期；缺失账期后端已补 0）
-export function getUsageTrend(billCycle, months = 6) {
+export function getUsageTrend(billCycle, months = 6, currency) {
   return request({
     url: '/crm/usage/board/trend',
     method: 'get',
-    params: { billCycle, months }
+    params: { billCycle, months, currency }
   })
 }
 
 // 客户 + 渠道对账汇总（旧地址 /crm/usage/supplier-stat 仍保留为别名）
-export function getCustomerSupplierStat(billCycle) {
+export function getCustomerSupplierStat(billCycle, currency) {
   return request({
     url: '/crm/usage/customer-supplier-stat',
     method: 'get',
-    params: { billCycle }
+    params: { billCycle, currency }
   })
 }
 

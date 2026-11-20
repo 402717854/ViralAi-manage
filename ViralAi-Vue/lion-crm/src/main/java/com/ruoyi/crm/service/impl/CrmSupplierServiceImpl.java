@@ -10,6 +10,7 @@ import java.util.Set;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.crm.domain.CrmSupplierAccount;
 import com.ruoyi.crm.domain.CrmSupplierProject;
 import com.ruoyi.crm.dto.CrmChannelProductDto;
@@ -19,6 +20,7 @@ import com.ruoyi.crm.dto.CrmSupplierDto;
 import com.ruoyi.crm.dto.CrmSupplierOptionDto;
 import com.ruoyi.crm.dto.CrmSupplierProjectDto;
 import com.ruoyi.crm.dto.CrmSupplierVo;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.mapper.CrmSupplierAccountMapper;
 import com.ruoyi.crm.mapper.CrmSupplierProjectMapper;
 import org.springframework.beans.BeanUtils;
@@ -147,6 +149,8 @@ public class CrmSupplierServiceImpl implements ICrmSupplierService
 
         CrmSupplier crmSupplier = new CrmSupplier();
         BeanUtils.copyProperties(crmSupplierVo, crmSupplier);
+        // 未选币种时按人民币建档：存量渠道全部是人民币渠道
+        crmSupplier.setCurrency(CrmCurrencyEnum.normalize(crmSupplier.getCurrency()));
         crmSupplier.setCreator(userId);
         crmSupplier.setUpdater(userId);
         crmSupplier.setCreateTime(nowDate);
@@ -172,6 +176,8 @@ public class CrmSupplierServiceImpl implements ICrmSupplierService
 
         CrmSupplier crmSupplier = new CrmSupplier();
         BeanUtils.copyProperties(crmSupplierVo, crmSupplier);
+        assertCurrencyChangeAllowed(crmSupplierVo.getId(), crmSupplier.getCurrency());
+        crmSupplier.setCurrency(CrmCurrencyEnum.normalize(crmSupplier.getCurrency()));
         crmSupplier.setUpdater(userId);
         crmSupplier.setUpdateTime(nowDate);
         int rows = crmSupplierMapper.updateCrmSupplier(crmSupplier);
@@ -186,6 +192,42 @@ public class CrmSupplierServiceImpl implements ICrmSupplierService
      * @param ids 需要删除的CRM 供应商主键
      * @return 结果
      */
+    /**
+     * 渠道币种变更保护
+     *
+     * <p>渠道币种是合同与账单成本口径的来源，一旦被合同明细引用，
+     * 改币种会让历史账单的成本与渠道结算单永久对不上。P0 直接禁止，
+     * 需要改币种时走「停用旧渠道 + 新建渠道 + 合同改挂新渠道」。</p>
+     *
+     * @param supplierId 渠道ID
+     * @param newCurrency 新币种（允许为空，表示未传、不参与变更判断）
+     */
+    private void assertCurrencyChangeAllowed(Long supplierId, String newCurrency)
+    {
+        if (supplierId == null || newCurrency == null || newCurrency.trim().isEmpty())
+        {
+            return;
+        }
+        CrmSupplier current = crmSupplierMapper.selectCrmSupplierById(supplierId);
+        if (current == null)
+        {
+            throw new ServiceException("渠道不存在或已删除");
+        }
+        String normalized = CrmCurrencyEnum.normalize(newCurrency);
+        String oldCurrency = CrmCurrencyEnum.normalize(current.getCurrency());
+        if (normalized.equals(oldCurrency))
+        {
+            return;
+        }
+        int refs = crmSupplierMapper.countContractProductRefs(supplierId);
+        if (refs > 0)
+        {
+            throw new ServiceException(StringUtils.format(
+                    "该渠道已被 {} 条合同明细引用，计费币种不可变更；如需改用其他币种，请停用本渠道并新建渠道",
+                    refs));
+        }
+    }
+
     @Override
     public int deleteCrmSupplierByIds(Long[] ids)
     {

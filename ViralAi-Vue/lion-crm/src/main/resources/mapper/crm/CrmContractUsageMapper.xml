@@ -111,13 +111,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into crm_contract_usage (
             call_log_id, call_no, contract_id, contract_product_id, customer_id, supplier_id,
             supplier_account_id,
-            product_id, product_code, total_tokens,total_fees,actual_fees, base_sell_price, sell_discount, sell_amount,
+            product_id, product_code, currency, total_tokens,total_fees,actual_fees, base_sell_price, sell_discount, sell_amount,
             base_cost_price, cost_discount, cost_amount, gross_profit, match_status, match_msg,
             call_time, bill_id, usage_type, ref_usage_id, create_time
         ) values (
             #{callLogId}, #{callNo}, #{contractId}, #{contractProductId}, #{customerId}, #{supplierId},
             ifnull(#{supplierAccountId}, 0),
-            #{productId}, #{productCode}, ifnull(#{totalTokens}, 0), ifnull(#{totalFees}, 0), ifnull(#{actualFees}, 0), #{baseSellPrice}, #{sellDiscount}, #{sellAmount},
+            #{productId}, #{productCode}, #{currency}, ifnull(#{totalTokens}, 0), ifnull(#{totalFees}, 0), ifnull(#{actualFees}, 0), #{baseSellPrice}, #{sellDiscount}, #{sellAmount},
             #{baseCostPrice}, #{costDiscount}, #{costAmount}, #{grossProfit}, #{matchStatus}, #{matchMsg},
             #{callTime}, #{billId}, ifnull(#{usageType}, 0), #{refUsageId}, ifnull(#{createTime}, sysdate())
         )
@@ -212,6 +212,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                c.contact_no           as contact_no,
                cp.supplier_id         as supplier_id,
                cp.supplier_account_id as supplier_account_id,
+               c.currency             as currency,
                cp.sell_discount       as sell_discount,
                cp.cost_discount       as cost_discount
         from crm_contract c
@@ -238,23 +239,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by id
     </select>
 
+    <!-- 账单分组：顺带取合同币种，供生成时做「账单/合同/渠道」三方一致性校验 -->
     <select id="selectBillGroups" resultType="com.ruoyi.crm.dto.CrmBillGroupDto">
-        select contract_id,
-               customer_id,
-               supplier_id,
-               sum(total_tokens)        as total_tokens,
-               sum(sell_amount)         as total_sell_amount,
-               sum(cost_amount)         as total_cost_amount,
-               sum(gross_profit)        as total_gross_profit,
+        select u.contract_id,
+               u.customer_id,
+               u.supplier_id,
+               c.currency               as currency,
+               sum(u.total_tokens)      as total_tokens,
+               sum(u.sell_amount)       as total_sell_amount,
+               sum(u.cost_amount)       as total_cost_amount,
+               sum(u.gross_profit)      as total_gross_profit,
                count(1)                 as usage_count
-        from crm_contract_usage
-        where match_status = 1
-          and bill_id is null
-          and contract_id is not null
-          and supplier_id = #{supplierId}
-          and call_time &gt;= #{startTime} and call_time &lt;= #{endTime}
-        group by contract_id, customer_id, supplier_id
-        order by contract_id
+        from crm_contract_usage u
+        join crm_contract c on c.id = u.contract_id
+        where u.match_status = 1
+          and u.bill_id is null
+          and u.contract_id is not null
+          and u.supplier_id = #{supplierId}
+          and u.call_time &gt;= #{startTime} and u.call_time &lt;= #{endTime}
+        group by u.contract_id, u.customer_id, u.supplier_id, c.currency
+        order by u.contract_id
     </select>
 
     <update id="updateBillIdByContract">
@@ -318,6 +322,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join crm_customer cu on a.customer_id = cu.id
         left join crm_supplier s on a.supplier_id = s.id
         where a.call_time &gt;= #{startTime} and a.call_time &lt;= #{endTime}
+        <if test="currency != null and currency != ''"> and a.currency = #{currency}</if>
         <if test="supplierIds != null and supplierIds.size() > 0">
             and a.supplier_id in
             <foreach collection="supplierIds" item="supplierId" open="(" separator="," close=")">
@@ -341,6 +346,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join crm_supplier s on a.supplier_id = s.id
         where a.match_status = 1
           and a.call_time &gt;= #{startTime} and a.call_time &lt;= #{endTime}
+        <if test="currency != null and currency != ''"> and a.currency = #{currency}</if>
         <if test="supplierIds != null and supplierIds.size() > 0">
             and a.supplier_id in
             <foreach collection="supplierIds" item="supplierId" open="(" separator="," close=")">
@@ -362,6 +368,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ifnull(sum(case when match_status &lt;&gt; 1 then 1 else 0 end), 0)             as abnormal_count
         from crm_contract_usage
         where call_time &gt;= #{startTime} and call_time &lt;= #{endTime}
+        <if test="currency != null and currency != ''"> and currency = #{currency}</if>
         <if test="supplierIds != null and supplierIds.size() > 0">
             and supplier_id in
             <foreach collection="supplierIds" item="supplierId" open="(" separator="," close=")">
@@ -381,6 +388,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                ifnull(sum(case when match_status &lt;&gt; 1 then 1 else 0 end), 0)            as abnormal_count
         from crm_contract_usage
         where call_time &gt;= #{startTime} and call_time &lt;= #{endTime}
+        <if test="currency != null and currency != ''"> and currency = #{currency}</if>
         <if test="supplierIds != null and supplierIds.size() > 0">
             and supplier_id in
             <foreach collection="supplierIds" item="supplierId" open="(" separator="," close=")">

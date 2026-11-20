@@ -32,6 +32,11 @@
           />
         </el-select>
       </el-form-item>
+      <el-form-item label="计费币种" prop="currency">
+        <el-select v-model="queryParams.currency" placeholder="全部" clearable style="width: 130px">
+          <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="邮箱" prop="email">
         <el-input
           v-model="queryParams.email"
@@ -98,6 +103,13 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="计费币种" align="center" width="110">
+        <template #default="scope">
+          <el-tag :type="currencyTagType(scope.row.currency)" size="small" effect="plain">
+            {{ currencyLabel(scope.row.currency) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="负责人" align="center" prop="ownerUser" fixed="left"/>
       <el-table-column label="状态" align="center" prop="status" width="100" fixed="left">
         <template #default="scope">
@@ -148,6 +160,19 @@
                     :value="item.value"
                 >{{ item.label }}</el-radio>
               </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="计费币种" prop="currency">
+              <el-radio-group v-model="form.currency">
+                <el-radio v-for="item in CURRENCY_OPTIONS" :key="item.value" :value="item.value">
+                  {{ item.label }}计费
+                </el-radio>
+              </el-radio-group>
+              <div class="form-tip">
+                渠道币种是计费的第一事实来源：挂到该渠道的合同与账单都会继承此币种，结算时只扣减客户对应币种账户。
+                已被合同明细引用后不可变更。
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -366,6 +391,7 @@
 import { listSupplier, getSupplier, delSupplier, addSupplier, updateSupplier, getProjectChannels } from "@/api/crm/supplier"
 import { listAllProduct } from "@/api/crm/product"
 import SupplierViewDrawer from "./view"
+import { CURRENCY_OPTIONS, DEFAULT_CURRENCY, currencyLabel, currencyTagType, normalizeCurrency } from "@/utils/crmCurrency"
 const { proxy } = getCurrentInstance()
 
 const { crm_deleted,crm_status } = useDict('crm_deleted','crm_status')
@@ -410,6 +436,7 @@ const data = reactive({
     pageSize: 10,
     name: undefined,
     supplierType: undefined,
+    currency: undefined,
     mobile: undefined,
     email: undefined,
   },
@@ -419,6 +446,9 @@ const data = reactive({
     ],
     supplierType: [
       { required: true, message: "请选择渠道类型", trigger: "change" }
+    ],
+    currency: [
+      { required: true, message: "请选择计费币种", trigger: "change" }
     ],
     ownerUser: [
       { required: true, message: "负责人不能为空", trigger: "blur" }
@@ -835,6 +865,8 @@ function reset() {
     name: null,
     // 渠道类型默认自营，与数据库列默认值一致
     supplierType: 1,
+    // 计费币种默认人民币：存量渠道全部为人民币，避免误建美元渠道
+    currency: DEFAULT_CURRENCY,
     ownerUser: null,
     mobile: null,
     email: null,
@@ -886,6 +918,8 @@ function handleUpdate(row) {
       ...detail,
       // 历史数据 supplier_type 为空时按自营回显，避免单选组空白导致无法提交
       supplierType: isFilled(detail.supplierType) ? Number(detail.supplierType) : 1,
+      // 历史数据 currency 为空时按人民币回显，与迁移脚本回填口径一致
+      currency: normalizeCurrency(detail.currency),
       projects: normalizeProjects(detail.projects)
     }
     open.value = true
@@ -985,6 +1019,13 @@ getList()
 
 .project-tip {
   margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #909399;
+}
+
+.form-tip {
+  margin-top: 4px;
   font-size: 12px;
   line-height: 18px;
   color: #909399;

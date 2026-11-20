@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="id"         column="id"          />
         <result property="adjustNo"   column="adjust_no"   />
         <result property="customerId" column="customer_id" />
+        <result property="currency"   column="currency"    />
         <result property="amount"     column="amount"      />
         <result property="direction"  column="direction"   />
         <result property="reason"     column="reason"      />
@@ -17,13 +18,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertAdjust" parameterType="CrmCustomerFundAdjust" useGeneratedKeys="true" keyProperty="id">
         insert into crm_customer_fund_adjust
-            (adjust_no, customer_id, amount, direction, reason, creator, create_time)
+            (adjust_no, customer_id, currency, amount, direction, reason, creator, create_time)
         values
-            (#{adjustNo}, #{customerId}, #{amount}, #{direction}, #{reason}, #{creator}, sysdate())
+            (#{adjustNo}, #{customerId}, #{currency}, #{amount}, #{direction}, #{reason}, #{creator}, sysdate())
     </insert>
 
     <select id="selectById" resultMap="CrmCustomerFundAdjustResult">
-        select id, adjust_no, customer_id, amount, direction, reason, creator, create_time
+        select id, adjust_no, customer_id, currency, amount, direction, reason, creator, create_time
         from crm_customer_fund_adjust
         where id = #{id}
     </select>

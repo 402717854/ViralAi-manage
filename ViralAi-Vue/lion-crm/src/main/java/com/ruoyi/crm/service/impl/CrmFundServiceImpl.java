@@ -32,6 +32,7 @@ import com.ruoyi.crm.dto.CrmFundInitVo;
 import com.ruoyi.crm.dto.CrmFundRechargeVo;
 import com.ruoyi.crm.dto.CrmFundRefundVo;
 import com.ruoyi.crm.dto.CrmFundSummaryVo;
+import com.ruoyi.crm.enums.CrmCurrencyEnum;
 import com.ruoyi.crm.enums.CustomerFundBizTypeEnum;
 import com.ruoyi.crm.mapper.CrmCustomerAccountFlowMapper;
 import com.ruoyi.crm.mapper.CrmCustomerAccountMapper;
@@ -107,6 +108,11 @@ public class CrmFundServiceImpl implements ICrmFundService
     @Override
     public List<CrmCustomerAccountDto> selectAccountList(CrmCustomerAccountDto query)
     {
+        // 币种为空表示两个币种都返回（账户行以「客户 × 币种」为骨架，不会因未开户而丢行）
+        if (StringUtils.isNotEmpty(query.getCurrency()))
+        {
+            query.setCurrency(CrmCurrencyEnum.normalize(query.getCurrency()));
+        }
         crmFundDataScope.applyScope(query);
         List<CrmCustomerAccountDto> list = crmCustomerAccountMapper.selectAccountList(query);
         for (CrmCustomerAccountDto item : list)
@@ -119,14 +125,15 @@ public class CrmFundServiceImpl implements ICrmFundService
     }
 
     @Override
-    public CrmCustomerAccountDto selectAccountDetail(Long customerId)
+    public CrmCustomerAccountDto selectAccountDetail(Long customerId, String currency)
     {
         if (customerId == null)
         {
             throw new ServiceException("客户ID不能为空");
         }
+        String normalized = CrmCurrencyEnum.normalize(currency);
         crmFundDataScope.assertCustomerAccessible(customerId);
-        CrmCustomerAccountDto detail = crmCustomerAccountMapper.selectAccountDetail(customerId);
+        CrmCustomerAccountDto detail = crmCustomerAccountMapper.selectAccountDetail(customerId, normalized);
         if (detail == null)
         {
             throw new ServiceException("客户不存在");
@@ -138,14 +145,16 @@ public class CrmFundServiceImpl implements ICrmFundService
     }
 
     @Override
-    public CrmFundSummaryVo selectSummary()
+    public CrmFundSummaryVo selectSummary(String currency)
     {
+        String normalized = CrmCurrencyEnum.normalize(currency);
         String owner = crmFundDataScope.scopeOwnerUser();
-        CrmFundSummaryVo summary = crmCustomerAccountMapper.selectFundSummary(monthStart(), owner);
+        CrmFundSummaryVo summary = crmCustomerAccountMapper.selectFundSummary(monthStart(), owner, normalized);
         if (summary == null)
         {
             summary = new CrmFundSummaryVo();
         }
+        summary.setCurrency(normalized);
         if (summary.getTotalBalance() == null)
         {
             summary.setTotalBalance(BigDecimal.ZERO);
@@ -215,6 +224,7 @@ public class CrmFundServiceImpl implements ICrmFundService
         CrmCustomerRecharge recharge = new CrmCustomerRecharge();
         recharge.setRechargeNo(crmFundNoGenerator.generateRechargeNo());
         recharge.setCustomerId(vo.getCustomerId());
+        recharge.setCurrency(CrmCurrencyEnum.normalize(vo.getCurrency()));
         recharge.setAmount(vo.getAmount());
         recharge.setPayType(vo.getPayType() == null ? 1 : vo.getPayType());
         recharge.setPayerName(StringUtils.isNotEmpty(vo.getPayerName()) ? vo.getPayerName() : customer.getName());
@@ -272,7 +282,7 @@ public class CrmFundServiceImpl implements ICrmFundService
             return;
         }
 
-        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(recharge.getCustomerId(),
+        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(recharge.getCustomerId(), recharge.getCurrency(),
                 CustomerFundBizTypeEnum.RECHARGE.getCode(), recharge.getId(), recharge.getAmount());
         cmd.setBizNo(recharge.getRechargeNo());
         cmd.setRemark("充值入账 " + recharge.getRechargeNo());
@@ -302,16 +312,19 @@ public class CrmFundServiceImpl implements ICrmFundService
         {
             throw new ServiceException("请填写退款原因");
         }
+        String currency = CrmCurrencyEnum.normalize(vo.getCurrency());
         crmFundDataScope.assertCustomerAccessible(vo.getCustomerId());
-        BigDecimal available = crmCustomerFundLedger.availableBalance(vo.getCustomerId());
+        BigDecimal available = crmCustomerFundLedger.availableBalance(vo.getCustomerId(), currency);
         if (vo.getAmount().compareTo(available) > 0)
         {
-            throw new ServiceException("退款金额不能超过可用余额 " + available.toPlainString());
+            throw new ServiceException(CrmCurrencyEnum.infoOf(currency) + "账户可用余额不足，退款金额不能超过 "
+                    + available.toPlainString());
         }
 
         CrmCustomerRefund refund = new CrmCustomerRefund();
         refund.setRefundNo(crmFundNoGenerator.generateRefundNo());
         refund.setCustomerId(vo.getCustomerId());
+        refund.setCurrency(currency);
         refund.setAmount(vo.getAmount());
         refund.setRefundType(vo.getRefundType() == null ? 1 : vo.getRefundType());
         refund.setReceiveName(vo.getReceiveName());
@@ -361,7 +374,7 @@ public class CrmFundServiceImpl implements ICrmFundService
         }
 
         // 审批通过才真正扣款：申请时校验过一次，但期间可能已被结算占用，这里必须再校验
-        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(refund.getCustomerId(),
+        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(refund.getCustomerId(), refund.getCurrency(),
                 CustomerFundBizTypeEnum.REFUND.getCode(), refund.getId(), refund.getAmount());
         cmd.setBizNo(refund.getRefundNo());
         cmd.setRemark("退款 " + refund.getRefundNo() + "：" + refund.getReason());
@@ -400,6 +413,7 @@ public class CrmFundServiceImpl implements ICrmFundService
         CrmCustomerFundAdjust adjust = new CrmCustomerFundAdjust();
         adjust.setAdjustNo(crmFundNoGenerator.generateAdjustNo());
         adjust.setCustomerId(vo.getCustomerId());
+        adjust.setCurrency(CrmCurrencyEnum.normalize(vo.getCurrency()));
         adjust.setAmount(vo.getAmount());
         adjust.setDirection(vo.getDirection());
         adjust.setReason(vo.getReason());
@@ -408,7 +422,7 @@ public class CrmFundServiceImpl implements ICrmFundService
 
         CustomerFundBizTypeEnum bizType = vo.getDirection() == ADJUST_ADD
                 ? CustomerFundBizTypeEnum.ADJUST_ADD : CustomerFundBizTypeEnum.ADJUST_SUB;
-        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(vo.getCustomerId(), bizType.getCode(),
+        CrmFundChangeCmd cmd = CrmFundChangeCmd.of(vo.getCustomerId(), adjust.getCurrency(), bizType.getCode(),
                 adjust.getId(), vo.getAmount());
         cmd.setBizNo(adjust.getAdjustNo());
         cmd.setRemark(vo.getReason());
@@ -445,9 +459,13 @@ public class CrmFundServiceImpl implements ICrmFundService
                 // 0 期初不生成流水，避免制造无意义记录
                 continue;
             }
-            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(item.getCustomerId(),
-                    CustomerFundBizTypeEnum.INIT.getCode(), item.getCustomerId(), amount);
-            cmd.setBizNo("期初余额");
+            // 期初导入按「账户」而非「客户」做幂等：同一客户的 CNY 与 USD 期初必须各生成一条流水
+            String currency = CrmCurrencyEnum.normalize(item.getCurrency());
+            CrmCustomerAccount account = crmCustomerFundLedger.ensureAccount(item.getCustomerId(), currency);
+            CrmFundChangeCmd cmd = CrmFundChangeCmd.of(item.getCustomerId(), currency,
+                    CustomerFundBizTypeEnum.INIT.getCode(), account.getId(), amount);
+            cmd.setAccountId(account.getId());
+            cmd.setBizNo("期初余额 " + currency);
             cmd.setRemark(StringUtils.isNotEmpty(item.getRemark()) ? item.getRemark() : "上线期初余额导入");
             try
             {
@@ -482,6 +500,7 @@ public class CrmFundServiceImpl implements ICrmFundService
             CrmFundCheckVo item = new CrmFundCheckVo();
             item.setAccountId(account.getId());
             item.setCustomerId(account.getCustomerId());
+            item.setCurrency(account.getCurrency());
             CrmCustomer customer = crmCustomerMapper.selectCrmCustomerById(account.getCustomerId());
             item.setCustomerName(customer == null ? "-" : customer.getName());
             item.setBalance(balance);

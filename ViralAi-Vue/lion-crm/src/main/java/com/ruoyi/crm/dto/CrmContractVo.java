@@ -35,6 +35,14 @@ public class CrmContractVo
     /** 签约主体 */
     private String contractEntity;
 
+    /**
+     * 计费币种 CNY/USD
+     *
+     * <p>前端只读展示，后端以明细所挂渠道的币种为准并强校验一致；
+     * 传值仅用于显式声明，若与渠道币种冲突直接拒绝保存。</p>
+     */
+    private String currency;
+
     /** 合同到期时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date expireTime;

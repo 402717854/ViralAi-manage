@@ -37,6 +37,9 @@ public class CrmCustomerAccountFlow extends BaseEntity
     /** 客户ID */
     private Long customerId;
 
+    /** 币种，必须与所属账户的币种一致 */
+    private String currency;
+
     /** 业务类型，见 CustomerFundBizTypeEnum */
     private Integer bizType;
 

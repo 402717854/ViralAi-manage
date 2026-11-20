@@ -75,6 +75,12 @@
             <el-descriptions-item label="客户">{{ detail.consumerName || "-" }}</el-descriptions-item>
             <el-descriptions-item label="商机">{{ detail.busName || "-" }}</el-descriptions-item>
             <el-descriptions-item label="签约主体">{{ detail.contractEntity || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="计费币种">
+              <el-tag :type="currencyTagType(detail.currency)" effect="plain" size="small">
+                {{ currencyLabel(detail.currency) }}
+              </el-tag>
+              <span v-if="detail.currencyLocked" class="currency-lock">已锁定</span>
+            </el-descriptions-item>
             <el-descriptions-item label="签约时间">{{ detail.signTime || "-" }}</el-descriptions-item>
             <el-descriptions-item label="到期时间">{{ detail.expireTime || "-" }}</el-descriptions-item>
             <el-descriptions-item label="审批时间">{{ detail.auditTime || "-" }}</el-descriptions-item>
@@ -232,6 +238,7 @@
 
 <script setup name="ContractView">
 import { getContract, submitAudit, withdrawAudit, auditContract, cancelContract, archiveContract } from "@/api/crm/contract"
+import { currencyLabel, currencyTagType } from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 const route = useRoute()
@@ -478,6 +485,12 @@ loadDetail()
 </script>
 
 <style scoped>
+.currency-lock {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .page-header {
   margin-bottom: 12px;
 }

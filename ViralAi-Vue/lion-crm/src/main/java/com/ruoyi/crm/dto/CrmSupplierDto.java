@@ -31,6 +31,10 @@ public class CrmSupplierDto extends BaseEntity
     @Excel(name = "渠道类型", readConverterExp = "1=自营,2=三方")
     private Integer supplierType;
 
+    /** 计费币种 CNY/USD，决定该渠道能签什么币种的合同 */
+    @Excel(name = "计费币种", readConverterExp = "CNY=人民币,USD=美元")
+    private String currency;
+
     /** 负责人 */
     @Excel(name = "负责人")
     private String ownerUser;

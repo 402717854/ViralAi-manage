@@ -8,6 +8,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="id"           column="id"             />
         <result property="rechargeNo"   column="recharge_no"    />
         <result property="customerId"   column="customer_id"    />
+        <result property="currency"     column="currency"       />
         <result property="amount"       column="amount"         />
         <result property="payType"      column="pay_type"       />
         <result property="payerName"    column="payer_name"     />
@@ -26,16 +27,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertRecharge" parameterType="CrmCustomerRecharge" useGeneratedKeys="true" keyProperty="id">
         insert into crm_customer_recharge
-            (recharge_no, customer_id, amount, pay_type, payer_name, payer_account, pay_time,
+            (recharge_no, customer_id, currency, amount, pay_type, payer_name, payer_account, pay_time,
              bank_serial_no, voucher_url, status, remark, creator, create_time)
         values
-            (#{rechargeNo}, #{customerId}, #{amount}, #{payType}, #{payerName}, #{payerAccount}, #{payTime},
+            (#{rechargeNo}, #{customerId}, #{currency}, #{amount}, #{payType}, #{payerName}, #{payerAccount}, #{payTime},
              #{bankSerialNo}, #{voucherUrl}, 0, #{remark}, #{creator}, sysdate())
     </insert>
 
     <select id="selectRechargeList" parameterType="com.ruoyi.crm.dto.CrmCustomerRechargeDto"
             resultType="com.ruoyi.crm.dto.CrmCustomerRechargeDto">
-        select r.id, r.recharge_no, r.customer_id, c.name as customer_name, r.amount, r.pay_type,
+        select r.id, r.recharge_no, r.customer_id, r.currency, c.name as customer_name, r.amount, r.pay_type,
                r.payer_name, r.payer_account, r.pay_time, r.bank_serial_no, r.voucher_url,
                r.status, r.auditor, au.user_name as auditor_name, r.audit_time, r.audit_remark,
                r.creator, cr.user_name as creator_name, r.remark, r.create_time
@@ -48,6 +49,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 and r.recharge_no like concat('%', #{rechargeNo}, '%')
             </if>
             <if test="customerId != null"> and r.customer_id = #{customerId}</if>
+            <if test="currency != null and currency != ''"> and r.currency = #{currency}</if>
             <if test="customerName != null and customerName != ''">
                 and c.name like concat('%', #{customerName}, '%')
             </if>
@@ -66,14 +68,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectById" resultMap="CrmCustomerRechargeResult">
-        select id, recharge_no, customer_id, amount, pay_type, payer_name, payer_account, pay_time,
+        select id, recharge_no, customer_id, currency, amount, pay_type, payer_name, payer_account, pay_time,
                bank_serial_no, voucher_url, status, auditor, audit_time, audit_remark, remark, creator, create_time
         from crm_customer_recharge
         where id = #{id}
     </select>
 
     <select id="selectByIdForUpdate" resultMap="CrmCustomerRechargeResult">
-        select id, recharge_no, customer_id, amount, pay_type, payer_name, payer_account, pay_time,
+        select id, recharge_no, customer_id, currency, amount, pay_type, payer_name, payer_account, pay_time,
                bank_serial_no, voucher_url, status, auditor, audit_time, audit_remark, remark, creator, create_time
         from crm_customer_recharge
         where id = #{id}

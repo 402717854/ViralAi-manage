@@ -1,32 +1,40 @@
 <template>
   <div class="app-container fund-page">
-    <!-- 顶部汇总 -->
+    <!-- 顶部汇总（按币种分别统计，禁止跨币种合计） -->
+    <div class="summary-head">
+      <span class="summary-title">资金概览</span>
+      <el-radio-group v-model="summaryCurrency" size="small" @change="onSummaryCurrencyChange">
+        <el-radio-button v-for="item in CURRENCY_OPTIONS" :key="item.value" :value="item.value">
+          {{ item.label }}账户
+        </el-radio-button>
+      </el-radio-group>
+    </div>
     <el-row :gutter="12" class="summary-row">
       <el-col :span="6">
         <div class="summary-card">
-          <span class="summary-label">客户数</span>
+          <span class="summary-label">{{ currencyLabel(summaryCurrency) }}账户数</span>
           <span class="summary-value">{{ summary.customerCount || 0 }}</span>
-          <span class="summary-sub">含零余额客户</span>
+          <span class="summary-sub">含零余额账户</span>
         </div>
       </el-col>
       <el-col :span="6">
         <div class="summary-card">
-          <span class="summary-label">余额合计</span>
-          <span class="summary-value c-primary" :title="full(summary.totalBalance)">{{ money(summary.totalBalance) }}</span>
-          <span class="summary-sub">全部客户账户余额之和</span>
+          <span class="summary-label">{{ currencyLabel(summaryCurrency) }}余额合计</span>
+          <span class="summary-value c-primary" :title="full(summary.totalBalance)">{{ moneyC(summary.totalBalance, summaryCurrency) }}</span>
+          <span class="summary-sub">仅统计{{ currencyLabel(summaryCurrency) }}账户，不含其他币种</span>
         </div>
       </el-col>
       <el-col :span="6">
         <div class="summary-card">
           <span class="summary-label">本月充值</span>
-          <span class="summary-value c-success">{{ money(summary.monthRecharge) }}</span>
-          <span class="summary-sub">已审核入账的充值</span>
+          <span class="summary-value c-success">{{ moneyC(summary.monthRecharge, summaryCurrency) }}</span>
+          <span class="summary-sub">已审核入账的{{ currencyLabel(summaryCurrency) }}充值</span>
         </div>
       </el-col>
       <el-col :span="6">
         <div class="summary-card">
           <span class="summary-label">本月扣减</span>
-          <span class="summary-value c-danger">{{ money(summary.monthDeduct) }}</span>
+          <span class="summary-value c-danger">{{ moneyC(summary.monthDeduct, summaryCurrency) }}</span>
           <span class="summary-sub">待审核充值 {{ summary.pendingRechargeCount || 0 }} 笔</span>
         </div>
       </el-col>
@@ -44,6 +52,11 @@
               style="width: 200px"
               @keyup.enter="handleAccountQuery"
             />
+          </el-form-item>
+          <el-form-item label="账户币种" prop="currency">
+            <el-select v-model="accountQuery.currency" placeholder="全部" clearable style="width: 130px">
+              <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
           </el-form-item>
           <el-form-item label="余额" prop="hasBalance">
             <el-select v-model="accountQuery.hasBalance" placeholder="全部" clearable style="width: 140px">
@@ -78,25 +91,32 @@
               <el-link type="primary" :underline="false" @click="openDetail(scope.row)">{{ scope.row.customerName }}</el-link>
             </template>
           </el-table-column>
+          <el-table-column label="账户币种" align="center" width="110">
+            <template #default="scope">
+              <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+                {{ currencyLabel(scope.row.currency) }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="负责人" prop="ownerName" width="110" show-overflow-tooltip />
           <el-table-column label="可用余额" align="right" width="150">
             <template #default="scope">
-              <span class="amount-strong" :title="full(scope.row.balance)">{{ money(scope.row.balance) }}</span>
+              <span class="amount-strong" :title="full(scope.row.balance)">{{ moneyC(scope.row.balance, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="累计充值" align="right" width="140">
             <template #default="scope">
-              <span :title="full(scope.row.totalRecharge)">{{ money(scope.row.totalRecharge) }}</span>
+              <span :title="full(scope.row.totalRecharge)">{{ moneyC(scope.row.totalRecharge, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="累计扣减" align="right" width="140">
             <template #default="scope">
-              <span :title="full(scope.row.totalDeduct)">{{ money(scope.row.totalDeduct) }}</span>
+              <span :title="full(scope.row.totalDeduct)">{{ moneyC(scope.row.totalDeduct, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="累计退款" align="right" width="140">
             <template #default="scope">
-              <span :title="full(scope.row.totalRefund)">{{ money(scope.row.totalRefund) }}</span>
+              <span :title="full(scope.row.totalRefund)">{{ moneyC(scope.row.totalRefund, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="最近变动" align="center" width="165">
@@ -153,6 +173,11 @@
               @keyup.enter="handleRechargeQuery"
             />
           </el-form-item>
+          <el-form-item label="币种">
+            <el-select v-model="rechargeQuery.currency" placeholder="全部" clearable style="width: 120px">
+              <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="rechargeQuery.status" placeholder="全部" clearable style="width: 140px">
               <el-option label="待审核" :value="0" />
@@ -169,9 +194,16 @@
         <el-table v-loading="rechargeLoading" :data="rechargeList">
           <el-table-column label="充值单号" prop="rechargeNo" width="200" show-overflow-tooltip />
           <el-table-column label="客户" prop="customerName" min-width="160" show-overflow-tooltip />
+          <el-table-column label="币种" align="center" width="90">
+            <template #default="scope">
+              <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+                {{ currencyLabel(scope.row.currency) }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="充值金额" align="right" width="140">
             <template #default="scope">
-              <span class="amount-strong">{{ money(scope.row.amount) }}</span>
+              <span class="amount-strong">{{ moneyC(scope.row.amount, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="付款方式" prop="payTypeName" width="110" />
@@ -224,6 +256,11 @@
               @keyup.enter="handleRefundQuery"
             />
           </el-form-item>
+          <el-form-item label="币种">
+            <el-select v-model="refundQuery.currency" placeholder="全部" clearable style="width: 120px">
+              <el-option v-for="item in CURRENCY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="状态">
             <el-select v-model="refundQuery.status" placeholder="全部" clearable style="width: 140px">
               <el-option label="待审批" :value="0" />
@@ -240,9 +277,16 @@
         <el-table v-loading="refundLoading" :data="refundList">
           <el-table-column label="退款单号" prop="refundNo" width="200" show-overflow-tooltip />
           <el-table-column label="客户" prop="customerName" min-width="160" show-overflow-tooltip />
+          <el-table-column label="币种" align="center" width="90">
+            <template #default="scope">
+              <el-tag :type="currencyTagType(scope.row.currency)" effect="plain" size="small">
+                {{ currencyLabel(scope.row.currency) }}
+              </el-tag>
+            </template>
+          </el-table-column>
           <el-table-column label="退款金额" align="right" width="140">
             <template #default="scope">
-              <span class="amount-strong c-danger">{{ money(scope.row.amount) }}</span>
+              <span class="amount-strong c-danger">{{ moneyC(scope.row.amount, scope.row.currency) }}</span>
             </template>
           </el-table-column>
           <el-table-column label="退款原因" prop="reason" min-width="200" show-overflow-tooltip />
@@ -287,13 +331,18 @@
       <div v-if="detailAccount" v-loading="detailLoading">
         <el-descriptions :column="3" border size="small">
           <el-descriptions-item label="客户">{{ detailAccount.customerName }}</el-descriptions-item>
+          <el-descriptions-item label="账户币种">
+            <el-tag :type="currencyTagType(detailAccount.currency)" effect="plain" size="small">
+              {{ currencyLabel(detailAccount.currency) }}
+            </el-tag>
+          </el-descriptions-item>
           <el-descriptions-item label="负责人">{{ detailAccount.ownerName || "-" }}</el-descriptions-item>
           <el-descriptions-item label="可用余额">
-            <span class="amount-strong">{{ money(detailAccount.balance) }}</span>
+            <span class="amount-strong">{{ moneyC(detailAccount.balance, detailAccount.currency) }}</span>
           </el-descriptions-item>
-          <el-descriptions-item label="累计充值">{{ money(detailAccount.totalRecharge) }}</el-descriptions-item>
-          <el-descriptions-item label="累计扣减">{{ money(detailAccount.totalDeduct) }}</el-descriptions-item>
-          <el-descriptions-item label="累计退款">{{ money(detailAccount.totalRefund) }}</el-descriptions-item>
+          <el-descriptions-item label="累计充值">{{ moneyC(detailAccount.totalRecharge, detailAccount.currency) }}</el-descriptions-item>
+          <el-descriptions-item label="累计扣减">{{ moneyC(detailAccount.totalDeduct, detailAccount.currency) }}</el-descriptions-item>
+          <el-descriptions-item label="累计退款">{{ moneyC(detailAccount.totalRefund, detailAccount.currency) }}</el-descriptions-item>
         </el-descriptions>
 
         <div class="drawer-toolbar">
@@ -306,15 +355,15 @@
         <el-table v-loading="flowLoading" :data="flowList" size="small" max-height="420">
           <el-table-column label="流水号" prop="flowNo" width="190" show-overflow-tooltip />
           <el-table-column label="类型" prop="bizTypeName" width="100" />
-          <el-table-column label="金额" align="right" width="130">
+          <el-table-column label="金额" align="right" width="140">
             <template #default="scope">
               <span :class="Number(scope.row.direction) === 1 ? 'c-success' : 'c-danger'">
-                {{ Number(scope.row.direction) === 1 ? "+" : "-" }}{{ money(scope.row.amount) }}
+                {{ Number(scope.row.direction) === 1 ? "+" : "-" }}{{ moneyC(scope.row.amount, scope.row.currency) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="变动后余额" align="right" width="140">
-            <template #default="scope">{{ money(scope.row.balanceAfter) }}</template>
+          <el-table-column label="变动后余额" align="right" width="150">
+            <template #default="scope">{{ moneyC(scope.row.balanceAfter, scope.row.currency) }}</template>
           </el-table-column>
           <el-table-column label="关联单号" prop="bizNo" min-width="180" show-overflow-tooltip />
           <el-table-column label="操作人" prop="operatorName" width="100" />
@@ -350,8 +399,16 @@
             <el-option v-for="item in customerOptions" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="账户币种" prop="currency">
+          <el-radio-group v-model="rechargeForm.currency" :disabled="!!rechargeForm.currencyLocked">
+            <el-radio v-for="item in CURRENCY_OPTIONS" :key="item.value" :value="item.value">
+              {{ item.label }}账户
+            </el-radio>
+          </el-radio-group>
+          <div class="form-tip">充值金额将计入该客户对应的{{ currencyLabel(rechargeForm.currency) }}账户</div>
+        </el-form-item>
         <el-form-item label="充值金额" prop="amount">
-          <el-input v-model="rechargeForm.amount" placeholder="请输入充值金额，最多 8 位小数" />
+          <el-input v-model="rechargeForm.amount" :placeholder="`请输入充值金额（${currencySymbol(rechargeForm.currency)}），最多 8 位小数`" />
         </el-form-item>
         <el-form-item label="付款方式" prop="payType">
           <el-select v-model="rechargeForm.payType" style="width: 100%">
@@ -402,11 +459,18 @@
             <el-option v-for="item in customerOptions" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="账户币种" prop="currency">
+          <el-radio-group v-model="refundForm.currency" :disabled="!!refundForm.currencyLocked">
+            <el-radio v-for="item in CURRENCY_OPTIONS" :key="item.value" :value="item.value">
+              {{ item.label }}账户
+            </el-radio>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="可用余额">
-          <span class="amount-strong">{{ money(refundAvailable) }}</span>
+          <span class="amount-strong">{{ moneyC(refundAvailable, refundForm.currency) }}</span>
         </el-form-item>
         <el-form-item label="退款金额" prop="amount">
-          <el-input v-model="refundForm.amount" placeholder="不得超过可用余额" />
+          <el-input v-model="refundForm.amount" :placeholder="`不得超过${currencyLabel(refundForm.currency)}账户可用余额`" />
         </el-form-item>
         <el-form-item label="退款方式" prop="refundType">
           <el-radio-group v-model="refundForm.refundType">
@@ -441,8 +505,11 @@
         <el-form-item label="客户">
           <span class="plain-text">{{ adjustForm.customerName }}</span>
         </el-form-item>
+        <el-form-item label="账户币种">
+          <el-tag :type="currencyTagType(adjustForm.currency)" effect="plain">{{ currencyLabel(adjustForm.currency) }}</el-tag>
+        </el-form-item>
         <el-form-item label="当前余额">
-          <span class="amount-strong">{{ money(adjustForm.balance) }}</span>
+          <span class="amount-strong">{{ moneyC(adjustForm.balance, adjustForm.currency) }}</span>
         </el-form-item>
         <el-form-item label="调账方向" prop="direction">
           <el-radio-group v-model="adjustForm.direction">
@@ -472,7 +539,7 @@
           <span class="plain-text">{{ auditDialog.bizNo }}</span>
         </el-form-item>
         <el-form-item label="金额">
-          <span class="amount-strong">{{ money(auditDialog.amount) }}</span>
+          <span class="amount-strong">{{ moneyC(auditDialog.amount, auditDialog.currency) }}</span>
         </el-form-item>
         <el-form-item label="审核结果">
           <el-radio-group v-model="auditDialog.pass">
@@ -511,6 +578,14 @@ import {
 } from "@/api/crm/fund"
 import { getCustomerOptions } from "@/api/crm/customer"
 import { parseTime } from "@/utils/ruoyi"
+import {
+  CURRENCY_OPTIONS,
+  DEFAULT_CURRENCY,
+  currencyLabel,
+  currencySymbol,
+  currencyTagType,
+  normalizeCurrency
+} from "@/utils/crmCurrency"
 
 const { proxy } = getCurrentInstance()
 
@@ -530,6 +605,8 @@ const BIZ_TYPES = [
 const showSearch = ref(true)
 const activeTab = ref("account")
 const summary = ref({})
+/** 汇总卡片当前查看的币种，人民币/美元各自独立统计 */
+const summaryCurrency = ref(DEFAULT_CURRENCY)
 
 const route = useRoute()
 // 首页待办下钻：带 tab 参数直接落到对应页签
@@ -543,7 +620,7 @@ const customerOptions = ref([])
 const accountLoading = ref(false)
 const accountList = ref([])
 const accountTotal = ref(0)
-const accountQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, hasBalance: undefined })
+const accountQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, hasBalance: undefined })
 
 /* ---------------- 流水 ---------------- */
 const detailOpen = ref(false)
@@ -552,19 +629,19 @@ const detailAccount = ref(null)
 const flowLoading = ref(false)
 const flowList = ref([])
 const flowTotal = ref(0)
-const flowQuery = ref({ pageNum: 1, pageSize: 20, customerId: undefined, bizType: undefined })
+const flowQuery = ref({ pageNum: 1, pageSize: 20, customerId: undefined, currency: undefined, bizType: undefined })
 
 /* ---------------- 充值单 ---------------- */
 const rechargeLoading = ref(false)
 const rechargeList = ref([])
 const rechargeTotal = ref(0)
-const rechargeQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, status: undefined })
+const rechargeQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, status: undefined })
 
 /* ---------------- 退款单 ---------------- */
 const refundLoading = ref(false)
 const refundList = ref([])
 const refundTotal = ref(0)
-const refundQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, status: undefined })
+const refundQuery = ref({ pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, status: undefined })
 
 /* ---------------- 弹窗 ---------------- */
 const rechargeOpen = ref(false)
@@ -573,6 +650,7 @@ const rechargeFormRef = ref()
 const rechargeForm = ref({})
 const rechargeRules = {
   customerId: [{ required: true, message: "请选择客户", trigger: "change" }],
+  currency: [{ required: true, message: "请选择账户币种", trigger: "change" }],
   amount: [
     { required: true, message: "请输入充值金额", trigger: "blur" },
     { pattern: /^\d+(\.\d{1,8})?$/, message: "金额格式不正确，最多 8 位小数", trigger: "blur" },
@@ -596,6 +674,7 @@ const refundForm = ref({})
 const refundAvailable = ref(0)
 const refundRules = {
   customerId: [{ required: true, message: "请选择客户", trigger: "change" }],
+  currency: [{ required: true, message: "请选择账户币种", trigger: "change" }],
   amount: [
     { required: true, message: "请输入退款金额", trigger: "blur" },
     {
@@ -624,7 +703,7 @@ const adjustRules = {
 
 const auditOpen = ref(false)
 const auditSubmitting = ref(false)
-const auditDialog = ref({ type: "recharge", title: "", bizNo: "", amount: 0, id: null, pass: true, remark: "" })
+const auditDialog = ref({ type: "recharge", title: "", bizNo: "", amount: 0, currency: DEFAULT_CURRENCY, id: null, pass: true, remark: "" })
 
 /* ---------------- 展示工具 ---------------- */
 function money(value) {
@@ -632,6 +711,12 @@ function money(value) {
     return "-"
   }
   return Number(value).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** 带币种符号的金额展示，多币种下必须成对出现，避免跨币种误读 */
+function moneyC(value, currency) {
+  const text = money(value)
+  return text === "-" ? text : currencySymbol(currency) + text
 }
 
 function full(value) {
@@ -657,9 +742,14 @@ function refundTagType(status) {
 
 /* ---------------- 数据加载 ---------------- */
 function getSummary() {
-  return getFundSummary().then(res => {
+  return getFundSummary(summaryCurrency.value).then(res => {
     summary.value = res.data || {}
   })
+}
+
+/** 切换汇总币种：只重载汇总卡片，账户列表有独立筛选条件 */
+function onSummaryCurrencyChange() {
+  getSummary()
 }
 
 function getAccounts() {
@@ -678,7 +768,7 @@ function handleAccountQuery() {
 }
 
 function resetAccountQuery() {
-  accountQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, hasBalance: undefined }
+  accountQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, hasBalance: undefined }
   getAccounts()
 }
 
@@ -713,7 +803,7 @@ function handleRechargeQuery() {
 }
 
 function resetRechargeQuery() {
-  rechargeQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, status: undefined }
+  rechargeQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, status: undefined }
   getRecharges()
 }
 
@@ -733,7 +823,7 @@ function handleRefundQuery() {
 }
 
 function resetRefundQuery() {
-  refundQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, status: undefined }
+  refundQuery.value = { pageNum: 1, pageSize: 10, customerName: undefined, currency: undefined, status: undefined }
   getRefunds()
 }
 
@@ -762,11 +852,12 @@ function loadCustomerOptions() {
 
 /* ---------------- 账户详情 ---------------- */
 function openDetail(row) {
+  const currency = normalizeCurrency(row.currency)
   detailOpen.value = true
   detailLoading.value = true
   detailAccount.value = null
-  flowQuery.value = { pageNum: 1, pageSize: 20, customerId: row.customerId, bizType: undefined }
-  getFundAccount(row.customerId).then(res => {
+  flowQuery.value = { pageNum: 1, pageSize: 20, customerId: row.customerId, currency: currency, bizType: undefined }
+  getFundAccount(row.customerId, currency).then(res => {
     detailAccount.value = res.data || null
     flowList.value = []
     flowTotal.value = 0
@@ -782,6 +873,8 @@ function openRecharge(row) {
   rechargeForm.value = {
     customerId: row ? row.customerId : undefined,
     customerLocked: !!row,
+    currency: row ? normalizeCurrency(row.currency) : summaryCurrency.value,
+    currencyLocked: !!row,
     amount: undefined,
     payType: 1,
     payerName: row ? row.customerName : undefined,
@@ -801,6 +894,7 @@ function submitRecharge() {
     rechargeSubmitting.value = true
     createFundRecharge({
       customerId: rechargeForm.value.customerId,
+      currency: rechargeForm.value.currency,
       amount: rechargeForm.value.amount,
       payType: rechargeForm.value.payType,
       payerName: rechargeForm.value.payerName,
@@ -825,6 +919,8 @@ function openRefund(row) {
   loadCustomerOptions()
   refundForm.value = {
     customerId: row.customerId,
+    currency: normalizeCurrency(row.currency),
+    currencyLocked: true,
     amount: undefined,
     refundType: 1,
     receiveName: undefined,
@@ -843,7 +939,16 @@ function submitRefund() {
       return
     }
     refundSubmitting.value = true
-    createFundRefund({ ...refundForm.value }).then(res => {
+    createFundRefund({
+      customerId: refundForm.value.customerId,
+      currency: refundForm.value.currency,
+      amount: refundForm.value.amount,
+      refundType: refundForm.value.refundType,
+      receiveName: refundForm.value.receiveName,
+      receiveAccount: refundForm.value.receiveAccount,
+      receiveBank: refundForm.value.receiveBank,
+      reason: refundForm.value.reason
+    }).then(res => {
       proxy.$modal.msgSuccess(`退款单 ${res.data} 已提交，待审批`)
       refundOpen.value = false
       if (activeTab.value === "refund") {
@@ -860,6 +965,7 @@ function openAdjust(row) {
   adjustForm.value = {
     customerId: row.customerId,
     customerName: row.customerName,
+    currency: normalizeCurrency(row.currency),
     balance: row.balance,
     direction: 1,
     amount: undefined,
@@ -877,12 +983,13 @@ function submitAdjust() {
     adjustSubmitting.value = true
     adjustFund({
       customerId: adjustForm.value.customerId,
+      currency: adjustForm.value.currency,
       amount: adjustForm.value.amount,
       direction: adjustForm.value.direction,
       reason: adjustForm.value.reason
     }).then(res => {
       const flow = res.data || {}
-      proxy.$modal.msgSuccess(`调账成功，当前余额 ${money(flow.balanceAfter)}`)
+      proxy.$modal.msgSuccess(`调账成功，当前余额 ${moneyC(flow.balanceAfter, adjustForm.value.currency)}`)
       adjustOpen.value = false
       loadAll()
       if (detailOpen.value && flowQuery.value.customerId === adjustForm.value.customerId) {
@@ -902,6 +1009,7 @@ function openRechargeAudit(row) {
     id: row.id,
     bizNo: row.rechargeNo,
     amount: row.amount,
+    currency: normalizeCurrency(row.currency),
     pass: true,
     remark: ""
   }
@@ -915,6 +1023,7 @@ function openRefundAudit(row) {
     id: row.id,
     bizNo: row.refundNo,
     amount: row.amount,
+    currency: normalizeCurrency(row.currency),
     pass: true,
     remark: ""
   }
@@ -958,7 +1067,10 @@ function handleCheckFund() {
     }
     const detail = list
       .slice(0, 5)
-      .map(item => `${item.customerName}：余额 ${money(item.balance)}，流水 ${money(item.flowSum)}，差额 ${money(item.diff)}`)
+      .map(item => {
+        const cur = normalizeCurrency(item.currency)
+        return `${item.customerName}（${currencyLabel(cur)}）：余额 ${moneyC(item.balance, cur)}，流水 ${moneyC(item.flowSum, cur)}，差额 ${moneyC(item.diff, cur)}`
+      })
       .join("；")
     proxy.$alert(detail, `发现 ${list.length} 个账户账实不一致`, { type: "warning" })
   })
@@ -975,6 +1087,19 @@ if (activeTab.value === "recharge") {
 </script>
 
 <style scoped>
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.summary-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
 .summary-row {
   margin-bottom: 12px;
 }
@@ -1028,6 +1153,13 @@ if (activeTab.value === "recharge") {
 
 .mb8 {
   margin-bottom: 8px;
+}
+
+.form-tip {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-placeholder);
 }
 
 .drawer-toolbar {
