@@ -11,26 +11,26 @@ name: viralai-manage
 #     可与开发栈 docker-compose.yml 在同一台机器共存
 #
 # 使用方式：
-#   cp .env.prod.example .env.prod && vi .env.prod     # 填远程 DB/Redis 地址与密码
-#   docker compose -f docker-compose-prod.yml --env-file .env.prod up -d --build
-#   docker compose -f docker-compose-prod.yml --env-file .env.prod logs -f server
-#   docker compose -f docker-compose-prod.yml --env-file .env.prod down
+#   cp .env.prod1.example .env.prod1 && vi .env.prod1     # 填远程 DB/Redis 地址与密码
+#   docker compose -f docker-compose-prod1.yml --env-file .env.prod1 up -d --build
+#   docker compose -f docker-compose-prod1.yml --env-file .env.prod1 logs -f server
+#   docker compose -f docker-compose-prod1.yml --env-file .env.prod1 down
 #
 # 已在 CI 中构建并推送镜像时，可跳过构建：
 #   SERVER_IMAGE=registry.example.com/ruoyi/server:1.0.0 \
 #   WEB_IMAGE=registry.example.com/ruoyi/web:1.0.0 \
-#   docker compose -f docker-compose-prod.yml --env-file .env.prod up -d --no-build
+#   docker compose -f docker-compose-prod1.yml --env-file .env.prod1 up -d --no-build
 # -----------------------------------------------------------------------------
 
 services:
   server:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: ../Dockerfile
       args:
         # 国内网络可设为 https://maven.aliyun.com/repository/public
         MAVEN_MIRROR: ${MAVEN_MIRROR:-}
-    image: ${SERVER_IMAGE:-ruoyi-server:${TAG:-latest}}
+    image: ${SERVER_IMAGE:-ruoyi-server}:${TAG:-latest}
     restart: always
     environment:
       TZ: Asia/Shanghai
@@ -92,11 +92,11 @@ services:
   web:
     build:
       context: ${FRONTEND_DIR:-../RuoYi-Vue3}
-      dockerfile: Dockerfile
+      dockerfile: ../Dockerfile
       args:
         # 国内网络可设为 https://registry.npmmirror.com
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
-    image: ${WEB_IMAGE:-ruoyi-web:${TAG:-latest}}
+    image: ${WEB_IMAGE:-ruoyi-web}:${TAG:-latest}
     restart: always
     depends_on:
       server:

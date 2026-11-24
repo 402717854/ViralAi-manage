@@ -14,21 +14,26 @@ RUN npm config set registry "$NPM_REGISTRY" \
  && npm config set fund false \
  && npm config set audit false
 
+# 构建模式：生产环境用 build:prod（VITE_APP_BASE_API=/prod-api）
+#           测试环境用 build:stage（VITE_APP_BASE_API=/stage-api）
+# 两个模式读取的 .env.production / .env.staging 均随镜像构建固化，不可运行时修改。
+ARG BUILD_SCRIPT=build:prod
+
 # 仓库未提交 lock 文件，只能 install；若已生成 package-lock.json 可换成 npm ci
-COPY package.json ./
+COPY ../../package.json ./
 RUN npm install
 
-COPY . .
-RUN npm run build:prod
+COPY ../.. .
+RUN npm run "${BUILD_SCRIPT}"
 
 ###############################################################################
 # 运行阶段：Nginx 托管静态资源 + 反向代理后端
 ###############################################################################
 FROM nginx:1.27-alpine
 
-# BACKEND_UPSTREAM：后端地址，compose 内为服务名 server:8080；独立部署时用 -e 覆盖
+# BACKEND_URL：后端基地址（含协议）。同机为容器别名，跨服务器为后端内网 IP 或域名
 ENV TZ=Asia/Shanghai \
-    BACKEND_UPSTREAM=server:8080
+    BACKEND_URL=http://server:8080
 
 RUN apk add --no-cache tzdata \
  && cp /usr/share/zoneinfo/$TZ /etc/localtime \
@@ -37,7 +42,7 @@ RUN apk add --no-cache tzdata \
 COPY --from=build /app/dist /usr/share/nginx/html
 
 # 官方镜像启动时会用 envsubst 把 /etc/nginx/templates/*.template 渲染到 /etc/nginx/conf.d/
-COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY ../../nginx/default.conf.template /etc/nginx/templates/default.conf.template
 
 EXPOSE 80
 

@@ -1,0 +1,61 @@
+name: viralai-manage
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        MAVEN_MIRROR: ${MAVEN_MIRROR:-}
+    image: ${SERVER_IMAGE:-ruoyi-server}:${TAG:-latest}
+    restart: always
+    environment:
+      PROFILE_ACTIVE: ${PROFILE_ACTIVE:-test}
+      TZ: Asia/Shanghai
+      JAVA_OPTS: ${JAVA_OPTS:--Xms1024m -Xmx2048m -XX:MetaspaceSize=128m -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/home/ruoyi/logs -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8}
+      VIRALAI_PROFILE: /home/viralai/uploadPath
+      DB_URL: "jdbc:mysql://${DB_HOST:-host.docker.internal}:${DB_PORT:-3306}/${DB_NAME:-ry}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=${DB_USE_SSL:-false}&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&connectTimeout=10000&socketTimeout=60000"
+      DB_USERNAME: ${DB_USERNAME:-ruoyi}
+      DB_PASSWORD: ${DB_PASSWORD:?请设置 DB_PASSWORD（远程数据库密码）}
+      REDIS_HOST: ${REDIS_HOST:-host.docker.internal}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_USERNAME: ${REDIS_USERNAME:?请设置 REDIS_USERNAME（远程 Redis 用户名）}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请设置 REDIS_PASSWORD（远程 Redis 密码）}
+      REDIS_DATABASE: ${REDIS_DATABASE:-0}
+      TOKEN_SECRET: ${TOKEN_SECRET:?请设置 TOKEN_SECRET（JWT 密钥）}
+      DRUID_USERNAME: ${DRUID_USERNAME:-ruoyi}
+      DRUID_PASSWORD: ${DRUID_PASSWORD:-ruoyi@druid}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # 生产建议改绑宿主机目录做持久化，注意目录属主需为 1000:1000：
+      #   mkdir -p /data/ruoyi/upload /data/ruoyi/logs && chown -R 1000:1000 /data/ruoyi
+         - /usr/local/data/crm/upload:/home/viralai/uploadPath
+         - /usr/local/data/crm/logs:/home/viralai/logs
+#      - viralai-upload:/home/viralai/uploadPath
+#      - viralai-logs:/home/viralai/logs
+    ports:
+      # 仅内网暴露时绑定到具体网卡，如 "127.0.0.1:8080:8080" 或 "10.0.0.5:8080:8080"
+      - "${SERVER_PORT:-8080}:8080"
+    stop_grace_period: 30s
+    # 外部依赖不可用时快速暴露问题；start_period 给足远程 DB 首次建连与应用启动时间
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/captchaImage > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+    # 需要限制资源时打开（Compose v2 支持）
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: "2"
+    #       memory: 2g
+#volumes:
+#  viralai-upload:
+#  viralai-logs:

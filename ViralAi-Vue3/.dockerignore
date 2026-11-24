@@ -7,5 +7,5 @@ dist/
 .workbuddy/
 **/*.log
 npm-debug.log*
-Dockerfile
+deploy/镜像/Dockerfile
 .dockerignore

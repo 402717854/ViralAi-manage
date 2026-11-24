@@ -80,8 +80,8 @@ services:
 
   server:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: ../Dockerfile
       args:
         # 国内网络可设为 https://maven.aliyun.com/repository/public
         MAVEN_MIRROR: ${MAVEN_MIRROR:-}
@@ -129,7 +129,7 @@ services:
   web:
     build:
       context: ${FRONTEND_DIR:-../RuoYi-Vue3}
-      dockerfile: Dockerfile
+      dockerfile: ../Dockerfile
       args:
         # 国内网络可设为 https://registry.npmmirror.com
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}

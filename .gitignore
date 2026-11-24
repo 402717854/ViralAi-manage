@@ -59,3 +59,13 @@ docker-compose.override.yml
 .idea
 *.tar
 
+# 双环境部署（deploy/）：真实变量文件、证书、运行日志不入库
+deploy/env/*.env
+deploy/edge/logs/*
+!deploy/edge/logs/.gitkeep
+deploy/edge/acme/*
+!deploy/edge/acme/.gitkeep
+deploy/edge/letsencrypt/
+!ViralAi-Vue3/deploy
+!ViralAi-Vue/deploy
+

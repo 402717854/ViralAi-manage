@@ -50,8 +50,7 @@ nbdist/
 ######################################################################
 # Docker / 部署
 
-# 本地实际使用的环境变量（含密码），只提交 .env.example / .env.prod.example
+# 本地实际使用的环境变量（含密码），只提交 .env.example / .env.prod1.example
 .env
 .env.local
-.env.prod
-docker-compose.override.yml
+deploy
