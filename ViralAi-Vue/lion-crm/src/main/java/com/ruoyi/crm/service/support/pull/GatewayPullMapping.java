@@ -1,8 +1,10 @@
 package com.ruoyi.crm.service.support.pull;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.crm.domain.CrmGatewayPullMap;
@@ -37,6 +39,15 @@ public class GatewayPullMapping
     private final Map<String, String> productIndex = new HashMap<>();
 
     /**
+     * 带变体的模型规则索引：渠道+账户+上游标识 → 该标识下所有规则的目标模型编码
+     *
+     * <p>用于上游数据没有变体字段、但映射规则按变体配置的场景（如手工上传的流水文件）：
+     * 只有在该标识下所有规则都指向同一个 {@code product_code} 时才可直接采用，
+     * 出现多档不同编码则视为无法确定，交回调用方退化处理，避免猜错模型算错价。</p>
+     */
+    private final Map<String, Set<String>> productVariantIndex = new HashMap<>();
+
+    /**
      * 用规则清单构建索引
      *
      * @param maps 规则清单
@@ -69,6 +80,10 @@ public class GatewayPullMapping
                 if (StringUtils.isNotEmpty(map.getTargetCode()))
                 {
                     mapping.productIndex.put(k, map.getTargetCode());
+                    // 同时登记「不带变体」的索引，供缺少变体字段的数据源反查
+                    String base = baseKey(map.getSupplierId(), accountId, map.getUpstreamKey());
+                    mapping.productVariantIndex.computeIfAbsent(base, x -> new LinkedHashSet<>())
+                            .add(map.getTargetCode());
                 }
             }
         }
@@ -150,6 +165,67 @@ public class GatewayPullMapping
             code = productIndex.get(key(supplierId, 0L, key, ""));
         }
         return code;
+    }
+
+    /**
+     * 解析上游模型标识对应的模型编码（忽略变体）
+     *
+     * <p>供没有变体字段的数据源使用（如手工上传的流水文件已取消「模型变体」列）：
+     * 只要该标识下配置的所有 PRODUCT 规则都指向同一个 {@code product_code} 就直接采用；
+     * 存在多档指向不同编码时返回 null，由调用方退化处理，绝不猜一个模型去算钱。</p>
+     *
+     * @param supplierId 渠道ID
+     * @param accountId 账户ID
+     * @param modelKey 上游模型标识
+     * @return product_code，无法唯一确定返回 null
+     */
+    public String resolveProductCodeIgnoringVariant(Long supplierId, Long accountId, String modelKey)
+    {
+        if (StringUtils.isEmpty(modelKey))
+        {
+            return null;
+        }
+        String key = modelKey.trim();
+        Long aid = accountId == null ? 0L : accountId;
+        // 1. 账户级；2. 渠道级
+        String code = uniqueVariantedCode(supplierId, aid, key);
+        if (code == null)
+        {
+            code = uniqueVariantedCode(supplierId, 0L, key);
+        }
+        return code;
+    }
+
+    /**
+     * 取某账户维度下该上游标识唯一的目标编码
+     *
+     * @param supplierId 渠道ID
+     * @param accountId 账户ID，0 表示渠道级
+     * @param modelKey 上游模型标识
+     * @return 目标编码，不存在或多档不一致返回 null
+     */
+    private String uniqueVariantedCode(Long supplierId, Long accountId, String modelKey)
+    {
+        Set<String> codes = productVariantIndex.get(baseKey(supplierId, accountId, modelKey));
+        if (codes == null || codes.size() != 1)
+        {
+            // 多档指向不同模型：无法确定，交回调用方按上游标识退化
+            return null;
+        }
+        return codes.iterator().next();
+    }
+
+    /**
+     * 索引键：渠道 + 账户 + 上游标识（不含变体）
+     *
+     * @param supplierId 渠道ID
+     * @param accountId 账户ID
+     * @param upstreamKey 上游标识
+     * @return 键
+     */
+    private static String baseKey(Long supplierId, Long accountId, String upstreamKey)
+    {
+        return key(supplierId, accountId, upstreamKey, null);
     }
 
     /**

@@ -1,9 +1,12 @@
 package com.ruoyi.crm.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,7 +22,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.common.utils.sign.Md5Utils;
 import com.ruoyi.crm.domain.CrmSupplierAccount;
 import com.ruoyi.crm.domain.GatewayCallLog;
 import com.ruoyi.crm.dto.CrmCustomerSupplierAccountVo;
@@ -73,6 +78,12 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
 
     /** 单次上传的最大数据行数，防止误传超大文件拖垮数据库 */
     private static final int MAX_UPLOAD_ROWS = 20000;
+
+    /** 费用比对与摘要的统一精度，与 gateway_call_log.total_fees(20,8) / actual_fees(10,8) 对齐 */
+    private static final int FEE_SCALE = 8;
+
+    /** 业务键查重单次载入的已有流水条数告警阈值（只告警不截断，截断会漏判重复导致重复计费） */
+    private static final int DEDUP_WARN_ROWS = 200000;
 
     /** 行级错误样例上限，避免一次上传把几千条错误塞进响应 */
     private static final int MAX_ROW_ERROR_SAMPLE = 20;
@@ -341,9 +352,15 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
      *
      * <p>与路由拉取共用同一套模型映射与入库逻辑，差别只有数据来源：
      * 客户由上传界面指定（一个文件归属一个客户，文件里不再带客户标识，
-     * 避免多客户混表时归错账），模型取「模型编码」列（填了就直接用）
-     * 或「模型标识 + 模型变体」（走映射）。模型解析不出来的行不入库，
-     * 只计数并给出样例行号。</p>
+     * 避免多客户混表时归错账）；<b>流水号不由文件提供</b>，改由本方法按行内容派生
+     * （见 {@link #buildUploadCallNo}），既保证 {@code uk_call_no} 唯一，也保留重复上传的幂等性；
+     * 模型只取「模型标识」列，命中映射即用映射结果，未命中直接以模型标识作为模型编码。
+     * 模型解析不出来的行不入库，只计数并给出样例行号。</p>
+     *
+     * <p><b>去重分两层</b>：第一层是 {@code uk_call_no} 唯一索引（同文件重复行靠流水号序号后缀
+     * 区分）；第二层是业务键查重——按客户 + 渠道 + 账户 + 调用时间 + 模型 + token + 费用
+     * 载入区间内已入库流水比对（见 {@link #loadExistingBusinessKeys}）。第二层用于兜住
+     * 「同一笔流水换文件重导、因格式差异导致流水号摘要不同」的情况，没有它就会重复计费。</p>
      *
      * @param rows 解析后的文件行
      * @param supplierId 流水所属渠道
@@ -427,6 +444,8 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
         List<GatewayCallLog> logs = new ArrayList<>();
         List<String> rowErrors = new ArrayList<>();
         Set<String> missingModels = new LinkedHashSet<>();
+        // 内容键 → 文件内出现次数，用于给完全相同的多行追加序号，避免互相顶掉
+        Map<String, Integer> callNoSeq = new HashMap<>();
         int invalid = 0;
         int missingModel = 0;
         Date min = null;
@@ -441,19 +460,14 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
             {
                 continue;
             }
-            String callNo = StringUtils.trim(row.getCallNo());
-            if (StringUtils.isEmpty(callNo))
-            {
-                invalid++;
-                addRowError(rowErrors, rowNo, "流水号为空");
-                continue;
-            }
             if (row.getCallTime() == null)
             {
                 invalid++;
                 addRowError(rowErrors, rowNo, "调用时间为空或格式不是 yyyy-MM-dd HH:mm:ss");
                 continue;
             }
+            // 统一截到秒：MySQL datetime 不保留毫秒，入库存的值与查重键必须同精度才能比中
+            Date callTime = truncateToSecond(row.getCallTime());
             String productCode = resolveUploadProductCode(mapping, supplierId, supplierAccountId, row);
             if (StringUtils.isEmpty(productCode))
             {
@@ -465,22 +479,30 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
                 }
                 continue;
             }
+            Integer callStatus = parseCallStatus(row.getCallStatusText());
+            // token 先归一：业务键与流水号都用「入库后的值」。总 token 留空时入库会按
+            // 输入+输出汇总，若键里仍用空值，重复上传就永远比不中
+            long promptTokens = zero(row.getPromptTokens());
+            long completionTokens = zero(row.getCompletionTokens());
+            long totalTokens = row.getTotalTokens() == null || row.getTotalTokens() <= 0
+                    ? promptTokens + completionTokens : row.getTotalTokens();
             GatewayCallLog item = new GatewayCallLog();
-            item.setCallNo(GatewayPullSupport.truncate(callNo, MAX_CALL_NO));
             item.setCustomerId(customerId);
             item.setSupplierId(supplierId);
             item.setSupplierAccountId(supplierAccountId);
             item.setProductCode(productCode);
             item.setModelType(StringUtils.trim(row.getModelType()));
-            item.setPromptTokens(row.getPromptTokens());
-            item.setCompletionTokens(row.getCompletionTokens());
-            item.setTotalTokens(row.getTotalTokens());
+            item.setPromptTokens(promptTokens);
+            item.setCompletionTokens(completionTokens);
+            item.setTotalTokens(totalTokens);
             item.setTotalFees(row.getTotalFees());
             item.setActualFees(row.getActualFees());
-            item.setCallTime(row.getCallTime());
-            item.setCallStatus(parseCallStatus(row.getCallStatusText()));
+            item.setCallTime(callTime);
+            item.setCallStatus(callStatus);
             item.setErrMsg(GatewayPullSupport.truncate(StringUtils.trim(row.getErrMsg()), MAX_ERR_MSG));
             item.setRawPriceDetail(trace);
+            // 文件不再提供流水号，按行内容派生，重复上传同一行得到同一流水号
+            item.setCallNo(buildUploadCallNo(callNoSeq, item, callStatus));
             if (min == null || item.getCallTime().before(min))
             {
                 min = item.getCallTime();
@@ -492,9 +514,39 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
             logs.add(item);
         }
 
+        // 业务键查重：同一笔流水换文件重导时 call_no 摘要可能不同，唯一索引兜不住，
+        // 这里再按业务字段与已入库数据比对一次，命中直接跳过，避免重复计费
+        int duplicatedByBiz = 0;
+        if (!logs.isEmpty())
+        {
+            Map<String, Integer> existingKeys = loadExistingBusinessKeys(customerId, supplierId, supplierAccountId,
+                    min, max);
+            if (!existingKeys.isEmpty())
+            {
+                Iterator<GatewayCallLog> iterator = logs.iterator();
+                while (iterator.hasNext())
+                {
+                    GatewayCallLog item = iterator.next();
+                    String key = businessKey(item);
+                    Integer remain = existingKeys.get(key);
+                    if (remain != null && remain > 0)
+                    {
+                        // 逐条核销：库里 1 条而文件里有 2 条相同记录时只砍 1 条，另一条正常入库
+                        existingKeys.put(key, remain - 1);
+                        iterator.remove();
+                        duplicatedByBiz++;
+                    }
+                }
+            }
+        }
+
         Map<String, Object> result = ingest(logs);
         int ingestInvalid = result.get("invalid") == null ? 0 : (Integer) result.get("invalid");
+        int ingestDuplicated = result.get("duplicated") == null ? 0 : (Integer) result.get("duplicated");
         result.put("source", "upload");
+        // duplicated 口径 = 流水号重复 + 业务键重复，保证「解析 = 入库 + 重复 + 无效 + 缺模型」
+        result.put("duplicated", ingestDuplicated + duplicatedByBiz);
+        result.put("duplicatedByBiz", duplicatedByBiz);
         result.put("parsed", rows.size());
         // 文件行数与入库校验口径合并，保证「解析 = 入库 + 重复 + 无效 + 缺模型」
         result.put("invalid", invalid + ingestInvalid);
@@ -506,45 +558,225 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
         result.put("customerId", customerId);
         result.put("startTime", min);
         result.put("endTime", max);
-        log.info("流水文件上传完成，文件={}，上传人={}，渠道={}，账户={}，客户={}，解析 {} 行，入库 {} 条 / 重复 {} 条 / "
-                        + "无效 {} 条 / 缺模型编码 {} 条",
+        log.info("流水文件上传完成，文件={}，上传人={}，渠道={}，账户={}，客户={}，解析 {} 行，入库 {} 条 / 重复 {} 条"
+                        + "（其中业务键重复 {} 条）/ 无效 {} 条 / 缺模型编码 {} 条",
                 fileName, operator, supplierId, supplierAccountId, customerId, rows.size(),
-                result.get("inserted"), result.get("duplicated"), result.get("invalid"), missingModel);
+                result.get("inserted"), result.get("duplicated"), duplicatedByBiz, result.get("invalid"),
+                missingModel);
         return result;
     }
 
     /**
-     * 上传行解析模型编码：直接填了模型编码就用，否则走映射再退化为上游标识
+     * 上传行解析模型编码
+     *
+     * <p>模板已取消「模型编码」「模型变体」两列，模型只由「模型标识」确定：先按映射规则解析
+     * （含「忽略变体」的唯一匹配，兼容规则按变体配置而上游数据无变体的场景），解析不出来
+     * 直接以模型标识作为模型编码——这样财务也可以把系统内的 {@code product_code} 直接填在
+     * 模型标识列。</p>
+     *
+     * <p>退化成上游名字而不是空值，是为了让对账引擎给出「模型不在合同内」的明确结论，
+     * 运维据此补映射，而不是让流水凭空消失。</p>
      *
      * @param mapping 映射索引
      * @param supplierId 渠道ID
      * @param supplierAccountId 账户ID
      * @param row 文件行
-     * @return 模型编码，无法确定返回 null
+     * @return 模型编码，模型标识为空时返回 null
      */
     private String resolveUploadProductCode(GatewayPullMapping mapping, Long supplierId, Long supplierAccountId,
                                             GatewayCallLogUploadDto row)
     {
-        if (StringUtils.isNotEmpty(row.getProductCode()))
-        {
-            return GatewayPullSupport.truncate(row.getProductCode().trim(), MAX_PRODUCT_CODE);
-        }
-        String code = mapping.resolveProductCode(supplierId, supplierAccountId, row.getModelKey(),
-                row.getModelVariant());
-        if (StringUtils.isNotEmpty(code))
-        {
-            return GatewayPullSupport.truncate(code, MAX_PRODUCT_CODE);
-        }
-        if (StringUtils.isEmpty(row.getModelKey()))
+        String modelKey = StringUtils.trim(row.getModelKey());
+        if (StringUtils.isEmpty(modelKey))
         {
             return null;
         }
-        String fallback = row.getModelKey().trim();
-        if (StringUtils.isNotEmpty(row.getModelVariant()))
+        String code = mapping.resolveProductCode(supplierId, supplierAccountId, modelKey, null);
+        if (StringUtils.isEmpty(code))
         {
-            fallback = fallback + "-" + row.getModelVariant().trim().replace('|', '-');
+            code = mapping.resolveProductCodeIgnoringVariant(supplierId, supplierAccountId, modelKey);
         }
-        return GatewayPullSupport.truncate(fallback, MAX_PRODUCT_CODE);
+        if (StringUtils.isEmpty(code))
+        {
+            code = modelKey;
+        }
+        return GatewayPullSupport.truncate(code.trim(), MAX_PRODUCT_CODE);
+    }
+
+    /**
+     * 生成上传流水的流水号
+     *
+     * <p>上传模板不再提供流水号，改为按行内容派生：{@code UP-调用时间-内容摘要}。摘要覆盖
+     * 客户、渠道、账户、调用时间（秒）、模型编码、模型类型、token、费用与调用状态，同一行内容
+     * 无论在哪个文件里都得到同一个流水号，{@code uk_call_no} 的幂等能力因此保留——重复上传不会
+     * 重复计费。同一文件内出现完全相同的多行时，按出现次序追加 {@code -2}、{@code -3}，
+     * 避免把真实存在的多笔同额调用互相顶掉。</p>
+     *
+     * @param occurrence 内容键 → 文件内已出现次数，跨行累积
+     * @param item 已归一化的待入库流水（token、时间均为入库值）
+     * @param callStatus 已归一的调用状态
+     * @return 流水号，长度远小于 call_no 的 128 上限
+     */
+    private String buildUploadCallNo(Map<String, Integer> occurrence, GatewayCallLog item, Integer callStatus)
+    {
+        // 与业务键共用同一套字段，避免两处口径漂移
+        String content = businessKey(item) + "|" + item.getModelType() + "|" + callStatus;
+        String digest = Md5Utils.hash(content);
+        String shortDigest = StringUtils.isEmpty(digest) ? "0"
+                : (digest.length() > 16 ? digest.substring(0, 16) : digest);
+        StringBuilder callNo = new StringBuilder("UP-");
+        callNo.append(DateUtils.parseDateToStr(DateUtils.YYYYMMDDHHMMSS, item.getCallTime())).append('-')
+                .append(shortDigest);
+        int seen = occurrence.merge(content, 1, Integer::sum);
+        if (seen > 1)
+        {
+            callNo.append('-').append(seen);
+        }
+        return GatewayPullSupport.truncate(callNo.toString(), MAX_CALL_NO);
+    }
+
+    /**
+     * 费用文本归一
+     *
+     * <p>先按库表精度（8 位小数）四舍五入再去尾零：Excel 里的金额小数位可能超过 8 位，
+     * 落库会被 decimal(20,8) 截断，不先归一的话上传时的键与库中读出的值永远比不中。</p>
+     *
+     * @param value 金额
+     * @return 文本，空值按 0
+     */
+    private String feeText(BigDecimal value)
+    {
+        if (value == null)
+        {
+            return "0";
+        }
+        return value.setScale(FEE_SCALE, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * 业务键：判定「是否为同一笔流水」的字段组合
+     *
+     * <p>客户 + 渠道 + 账户 + 调用时间（秒）+ 模型编码 + 输入/输出/总 token + 两项费用。
+     * 模板取消流水号后，唯一索引只能拦住摘要完全相同的行；同一笔流水若在两个文件里格式略有
+     * 差异（时间带不带毫秒、金额小数位不同），摘要就会不同，靠业务键再兜一次才不会重复计费。</p>
+     *
+     * @param item 待入库或已入库的流水
+     * @return 业务键
+     */
+    private String businessKey(GatewayCallLog item)
+    {
+        return businessKey(item.getCustomerId(), item.getSupplierId(), item.getSupplierAccountId(),
+                item.getProductCode(), item.getPromptTokens(), item.getCompletionTokens(), item.getTotalTokens(),
+                item.getTotalFees(), item.getActualFees(), item.getCallTime());
+    }
+
+    /**
+     * 业务键（字段级重载）
+     *
+     * @param customerId 客户ID
+     * @param supplierId 渠道ID
+     * @param supplierAccountId 账户ID
+     * @param productCode 模型编码
+     * @param promptTokens 输入token
+     * @param completionTokens 输出token
+     * @param totalTokens 总token
+     * @param totalFees 刊例价费用
+     * @param actualFees 折后费用
+     * @param callTime 调用时间（秒级）
+     * @return 业务键
+     */
+    private String businessKey(Long customerId, Long supplierId, Long supplierAccountId, String productCode,
+                               Long promptTokens, Long completionTokens, Long totalTokens, BigDecimal totalFees,
+                               BigDecimal actualFees, Date callTime)
+    {
+        return customerId + "|" + supplierId + "|" + zero(supplierAccountId) + "|" + seconds(callTime) + "|"
+                + (productCode == null ? "" : productCode.trim()) + "|" + zero(promptTokens) + "|"
+                + zero(completionTokens) + "|" + zero(totalTokens) + "|" + feeText(totalFees) + "|"
+                + feeText(actualFees);
+    }
+
+    /**
+     * 载入区间内已入库流水的业务键计数
+     *
+     * <p>一次查询取全区间，避免逐行查库。值是该业务键在库中出现的条数，使用时逐条核销：
+     * 库中 1 条、文件里有 2 条相同记录时只跳过 1 条，另一条正常入库，不会凭空少计一笔。</p>
+     *
+     * <p>刻意不筛 {@code deleted}：已删除的流水同样占用「这笔钱已经入过账」的事实，
+     * 重导时放过会造成重复计费；确需恢复请走恢复而不是重传文件。</p>
+     *
+     * @param customerId 客户ID
+     * @param supplierId 渠道ID
+     * @param supplierAccountId 账户ID
+     * @param start 起始调用时间（含）
+     * @param end 结束调用时间（含）
+     * @return 业务键 → 已有条数；无数据返回空 Map
+     */
+    private Map<String, Integer> loadExistingBusinessKeys(Long customerId, Long supplierId, Long supplierAccountId,
+                                                          Date start, Date end)
+    {
+        if (start == null || end == null)
+        {
+            return Collections.emptyMap();
+        }
+        List<GatewayCallLog> existing = gatewayCallLogMapper.selectExistingCallLogsForDedup(customerId, supplierId,
+                supplierAccountId, start, end);
+        if (existing == null || existing.isEmpty())
+        {
+            return Collections.emptyMap();
+        }
+        if (existing.size() > DEDUP_WARN_ROWS)
+        {
+            log.warn("业务键查重载入 {} 条已有流水（客户={}，账户={}，区间 {} ~ {}），区间过大时建议分批上传",
+                    existing.size(), customerId, supplierAccountId, start, end);
+        }
+        Map<String, Integer> keys = new HashMap<>(Math.max(16, existing.size() * 2));
+        for (GatewayCallLog item : existing)
+        {
+            keys.merge(businessKey(item), 1, Integer::sum);
+        }
+        return keys;
+    }
+
+    /**
+     * 调用时间截到秒
+     *
+     * <p>{@code gateway_call_log.call_time} 是 datetime，不保留毫秒；查重键用毫秒会与库中读出的
+     * 值错位。另外 MySQL 对带小数的 datetime 做四舍五入，59.999 秒会变成下一秒，
+     * 因此入库前统一截断，保证键值与库值一致。</p>
+     *
+     * @param date 调用时间
+     * @return 截到秒的时间；空值原样返回
+     */
+    private Date truncateToSecond(Date date)
+    {
+        if (date == null)
+        {
+            return null;
+        }
+        long millis = date.getTime();
+        return new Date(millis - Math.floorMod(millis, 1000L));
+    }
+
+    /**
+     * 秒级时间戳
+     *
+     * @param date 时间
+     * @return 秒，空值按 0
+     */
+    private long seconds(Date date)
+    {
+        return date == null ? 0L : date.getTime() / 1000L;
+    }
+
+    /**
+     * 空值归零，与插入语句里 ifnull(col, 0) 的口径保持一致
+     *
+     * @param value 数值
+     * @return 非空数值
+     */
+    private long zero(Long value)
+    {
+        return value == null ? 0L : value;
     }
 
     /**

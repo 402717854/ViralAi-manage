@@ -128,6 +128,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update crm_contract_usage
         set contract_id         = #{contractId},
             contract_product_id = #{contractProductId},
+            currency=#{currency},
             supplier_account_id = ifnull(#{supplierAccountId}, supplier_account_id),
             product_id          = #{productId},
             total_tokens        = ifnull(#{totalTokens}, total_tokens),

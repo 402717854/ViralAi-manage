@@ -111,4 +111,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="countByCallNo" resultType="java.lang.Integer">
         select count(1) from gateway_call_log where call_no = #{callNo}
     </select>
+
+    <!-- 上传业务键查重：按客户 + 渠道 + 账户 + 调用时间区间取已有流水，只带判重所需列 -->
+    <select id="selectExistingCallLogsForDedup" resultMap="GatewayCallLogResult">
+        select a.id, a.call_no, a.customer_id, a.supplier_id, a.supplier_account_id, a.product_code,
+               a.prompt_tokens, a.completion_tokens, a.total_tokens, a.total_fees, a.actual_fees,
+               a.call_time, a.call_status, a.deleted
+        from gateway_call_log a
+        where a.customer_id = #{customerId}
+          and a.supplier_id = #{supplierId}
+          and a.supplier_account_id = #{supplierAccountId}
+          and a.call_time &gt;= #{startTime}
+          and a.call_time &lt;= #{endTime}
+    </select>
 </mapper>

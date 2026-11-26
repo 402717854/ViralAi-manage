@@ -41,6 +41,7 @@ create table if not exists gateway_call_log (
   unique key uk_call_no (call_no),
   key idx_customer_supplier_product (customer_id, supplier_id, product_code),
   key idx_account_product_time (supplier_account_id, product_code, call_time),
+  key idx_account_call_time (supplier_account_id, call_time),
   key idx_call_time (call_time),
   key idx_supplier_call_time (supplier_id, call_time)
 ) engine=innodb auto_increment=1 comment='模型网关调用流水';

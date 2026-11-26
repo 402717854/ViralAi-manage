@@ -61,4 +61,23 @@ public interface GatewayCallLogMapper
      * @return 条数
      */
     public int countByCallNo(@Param("callNo") String callNo);
+
+    /**
+     * 查询区间内已入库的流水，用于上传时的业务键查重
+     *
+     * <p>只取判重需要的列；不筛 {@code deleted}：已删除的流水同样占用了「这笔钱已经入过账」
+     * 的事实，若重导时放过会造成重复计费。</p>
+     *
+     * @param customerId 客户ID
+     * @param supplierId 渠道ID
+     * @param supplierAccountId 账户ID
+     * @param startTime 调用时间起（含）
+     * @param endTime 调用时间止（含）
+     * @return 已有流水（仅含判重相关字段）
+     */
+    public List<GatewayCallLog> selectExistingCallLogsForDedup(@Param("customerId") Long customerId,
+                                                              @Param("supplierId") Long supplierId,
+                                                              @Param("supplierAccountId") Long supplierAccountId,
+                                                              @Param("startTime") Date startTime,
+                                                              @Param("endTime") Date endTime);
 }

@@ -147,8 +147,9 @@ public class CrmGatewayCallLogController extends BaseController
      *
      * <p>供「拉取方式 = 文件上传」的渠道账户使用：上游不给接口或不允许接口拉取时，
      * 由财务导出流水后上传 Excel。客户由界面指定（一个文件归属一个客户，文件内不再带客户标识），
-     * 模型编码按 {@code crm_gateway_pull_map} 解析；{@code call_no} 幂等，
-     * 重复上传只会计入重复数，不会重复计费。</p>
+     * <b>流水号由本接口按行内容自动生成</b>（{@code UP-调用时间-内容摘要}，文件里没有该列），
+     * 模型编码按 {@code crm_gateway_pull_map} 解析；同一行内容重复上传时生成的流水号一致，
+     * 只会计入重复数，不会重复计费。</p>
      *
      * @param file 流水文件（xls / xlsx，表头见上传模板）
      * @param supplierId 流水所属渠道，必填
@@ -249,6 +250,11 @@ public class CrmGatewayCallLogController extends BaseController
         msg.append("上传完成：解析 ").append(value(result, "parsed")).append(" 行，入库 ")
                 .append(value(result, "inserted")).append(" 条，重复跳过 ").append(value(result, "duplicated"))
                 .append(" 条");
+        int bizDuplicated = value(result, "duplicatedByBiz");
+        if (bizDuplicated > 0)
+        {
+            msg.append("（其中按业务键判重 ").append(bizDuplicated).append(" 条）");
+        }
         int invalid = value(result, "invalid");
         if (invalid > 0)
         {

@@ -14,7 +14,7 @@ RUN npm config set registry "$NPM_REGISTRY" \
  && npm config set fund false \
  && npm config set audit false
 
-# 构建模式：生产环境用 build:prod（VITE_APP_BASE_API=/prod-api）
+# 构建模式：  生产环境用 build:prod（VITE_APP_BASE_API=/prod-api）
 #           测试环境用 build:stage（VITE_APP_BASE_API=/stage-api）
 # 两个模式读取的 .env.production / .env.staging 均随镜像构建固化，不可运行时修改。
 ARG BUILD_SCRIPT=build:prod

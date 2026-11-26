@@ -65,6 +65,9 @@ public interface IGatewayCallLogService
      *
      * <p>用于「拉取方式 = 文件上传」的渠道账户：上游不提供接口或不允许接口拉取时，
      * 由财务/运维导出流水文件后人工上传。客户由上传界面指定（一个文件归属一个客户），
+     * 文件不提供流水号，由实现按行内容派生，因此同一行重复上传不会重复计费；
+     * 除流水号唯一索引外，实现还会按「客户 + 账户 + 调用时间 + 模型 + token + 费用」
+     * 做一次业务键查重，兜住同一笔流水换文件重导时流水号不一致的情况；
      * 模型编码按 {@code crm_gateway_pull_map} 解析，与路由拉取口径一致，
      * 因此两种方式可以混用而不会算错账。</p>
      *
@@ -75,7 +78,7 @@ public interface IGatewayCallLogService
      * @param fileName 上传文件名，写入流水原始计费信息便于追溯来源
      * @param operator 上传人，写入流水原始计费信息便于追溯来源
      * @return 统计结果：在 {@link #ingest(List)} 的键之外，追加 parsed 解析行数、
-     *         missingModel 缺模型编码数、rowErrors 行级错误样例、
+     *         duplicatedByBiz 业务键判重条数、missingModel 缺模型编码数、rowErrors 行级错误样例、
      *         startTime / endTime 已入库流水的调用时间区间
      */
     public Map<String, Object> uploadAndIngest(List<GatewayCallLogUploadDto> rows, Long supplierId,

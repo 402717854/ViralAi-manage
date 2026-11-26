@@ -76,7 +76,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.pull_channel, a.pull_url, a.pull_user
         from crm_supplier_account a
         <where>
-            pull_type=1
             <if test="accountId != null">
                 and a.id = #{accountId}
             </if>
