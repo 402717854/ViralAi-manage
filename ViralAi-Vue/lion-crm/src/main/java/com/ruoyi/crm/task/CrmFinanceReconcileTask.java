@@ -83,5 +83,8 @@ public class CrmFinanceReconcileTask
         String cycle = CrmBillCycleUtils.lastCycle();
         int count = crmContractBillService.generateMonthlyBills(cycle);
         log.info("账期 {} 账单生成完成，共生成 {} 张账单", cycle, count);
+        String currentCycle = CrmBillCycleUtils.currentCycle();
+        int currentCount = crmContractBillService.generateMonthlyBills(currentCycle);
+        log.info("账期 {} 账单生成完成，共生成 {} 张账单", currentCycle, currentCount);
     }
 }

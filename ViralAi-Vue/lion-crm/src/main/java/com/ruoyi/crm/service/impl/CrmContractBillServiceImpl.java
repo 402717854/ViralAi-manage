@@ -136,6 +136,7 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
 
         CrmContractBillDiffDto diffQuery = new CrmContractBillDiffDto();
         diffQuery.setSupplierId(bill.getSupplierId());
+        diffQuery.setCustomerId(bill.getCustomerId());
         diffQuery.getParams().put("beginTime", formatDateTime(bill.getStartTime()));
         diffQuery.getParams().put("endTime", formatDateTime(bill.getEndTime()));
         List<CrmContractBillDiffDto> diffs = crmContractBillDiffMapper.selectCrmContractBillDiffList(diffQuery);

@@ -2,11 +2,11 @@
 ### 部署
 
     # 1. 先构建镜像（只有镜像变更时执行，--no-build 跳过这一步）
-    docker compose -f docker-compose-prod.yml --env-file .env build
+    docker compose -f docker-compose-prod.yml --env-file .env.prod build
 
     docker save -o viralai-prod.tar viralai:prod
-    docker save -o viralai-manage.tar viralai-manage:latest
-    docker save -o viralai-web.tar viralai-web:latest
+    docker save -o viralai-manage.tar viralai-manage:prod-latest
+    docker save -o viralai-web.tar viralai-web:prod-latest
 
     docker load -i viralai-prod.tar.gz
     
