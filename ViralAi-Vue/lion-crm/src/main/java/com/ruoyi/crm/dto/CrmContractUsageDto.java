@@ -136,4 +136,7 @@ public class CrmContractUsageDto extends BaseEntity
 
     /** 冲销对象用量ID */
     private Long refUsageId;
+
+    /**币种*/
+    private String currency;
 }

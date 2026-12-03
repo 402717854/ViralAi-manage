@@ -15,6 +15,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="supplierAccountId" column="supplier_account_id" />
         <result property="productId"         column="product_id"          />
         <result property="productCode"       column="product_code"        />
+        <result property="currency"       column="currency"        />
         <result property="totalTokens"       column="total_tokens"        />
         <result property="totalFees"       column="total_fees"        />
         <result property="actualFees"       column="actual_fees"        />
@@ -44,7 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.total_tokens, a.total_fees, a.actual_fees, a.base_sell_price, a.sell_discount, a.sell_amount,
                a.base_cost_price, a.cost_discount, a.cost_amount, a.gross_profit,
                a.match_status, a.match_msg, a.call_time, a.bill_id, b.bill_no,
-               a.usage_type, a.ref_usage_id, a.create_time, a.update_time
+               a.usage_type, a.ref_usage_id, a.create_time, a.update_time,a.currency
         from crm_contract_usage a
         left join crm_contract ct on a.contract_id = ct.id
         left join crm_customer cu on a.customer_id = cu.id
