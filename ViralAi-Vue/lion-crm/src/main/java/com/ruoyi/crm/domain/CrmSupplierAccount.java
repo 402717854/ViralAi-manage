@@ -51,7 +51,9 @@ public class CrmSupplierAccount extends BaseEntity
     private Integer pullType;
 
     /**
-     * 流水拉取适配器：viralaiai / pixverse，为空表示走通用 HTTP 拉取（crm.gateway.pull-url）
+     * 流水拉取适配器：viralaiai / pixverse / awsbedrock，为空表示走通用 HTTP 拉取（crm.gateway.pull-url）
+     * <p>awsbedrock 通过 Cost Explorer 拉取 Bedrock 成本：apiKey 存 Access Key ID、accountPwd 存
+     * Secret Access Key，pullUrl 填区域代码（留空为 us-east-1），没有 URL 概念。</p>
      * <p>一个账户对应一套密钥与一种上游协议，因此拉取方式挂在账户上而不是渠道上
      * （同一渠道可能同时存在测试账户与真实账户，两者上游地址不同）。</p>
      */

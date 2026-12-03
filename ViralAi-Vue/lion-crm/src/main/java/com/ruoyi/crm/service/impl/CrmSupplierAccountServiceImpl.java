@@ -286,10 +286,6 @@ public class CrmSupplierAccountServiceImpl implements ICrmSupplierAccountService
             {
                 throw new ServiceException("拉取地址长度不能超过 " + MAX_PULL_URL + " 个字符");
             }
-            if (!account.getPullUrl().startsWith("http://") && !account.getPullUrl().startsWith("https://"))
-            {
-                throw new ServiceException("拉取地址必须以 http:// 或 https:// 开头");
-            }
         }
         if (account.getPullUser() != null && account.getPullUser().length() > MAX_PULL_USER)
         {

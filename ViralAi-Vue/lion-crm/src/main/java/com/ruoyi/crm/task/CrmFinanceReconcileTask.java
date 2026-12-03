@@ -3,6 +3,9 @@ package com.ruoyi.crm.task;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
+import com.ruoyi.crm.dto.CrmSupplierAccountDto;
+import com.ruoyi.crm.service.ICrmSupplierAccountService;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,10 +47,13 @@ public class CrmFinanceReconcileTask
     @Autowired
     private ICrmContractBillService crmContractBillService;
 
+    @Autowired
+    private ICrmSupplierAccountService crmSupplierAccountService;
+
     /**
      * 对账昨日流水
      */
-    public void reconcileYesterday()
+    public void reconcileYesterday(String supplierAccountIds)
     {
         Date yesterday = CrmBillCycleUtils.yesterday();
         SimpleDateFormat format = new SimpleDateFormat(DATE_TIME_PATTERN);
@@ -56,8 +62,17 @@ public class CrmFinanceReconcileTask
 
         try
         {
-            // 网关拉取为可选能力：未配置地址时会抛业务异常，这里降级为「仅对账已上报流水」
-            gatewayCallLogService.pullAndIngest(start, end, null);
+            if(StringUtils.isNotBlank(supplierAccountIds)){
+                String[] supplierAccountIdArr = supplierAccountIds.split(",");
+                for (int i = 0; i < supplierAccountIdArr.length; i++) {
+                    Long supplierAccountId = Long.parseLong(supplierAccountIdArr[i]);
+                    CrmSupplierAccountDto supplierAccountDto = crmSupplierAccountService.selectCrmSupplierAccountById(supplierAccountId);
+                    // 网关拉取为可选能力：未配置地址时会抛业务异常，这里降级为「仅对账已上报流水」
+                    gatewayCallLogService.pullAndIngest(start,end,supplierAccountDto.getSupplierId(),supplierAccountId);
+                }
+            }else {
+                gatewayCallLogService.pullAndIngest(start,end,null);
+            }
         }
         catch (Exception e)
         {

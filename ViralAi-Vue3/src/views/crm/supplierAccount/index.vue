@@ -213,7 +213,8 @@
             </el-select>
             <div class="form-tip">
               账户拉取协议决定接口形态：viralai 中转站为 GET + Bearer 令牌 + 页码分页；
-              pixverse 为 POST + API-KEY 头 + 游标分页，且单次区间不超过 30 天。
+              pixverse 为 POST + API-KEY 头 + 游标分页，且单次区间不超过 30 天；
+              awsbedrock 通过 Cost Explorer 按天拉取 Bedrock 成本，需要 Access Key / Secret Key。
             </div>
           </el-form-item>
           <el-form-item label="拉取地址" prop="pullUrl">
@@ -225,7 +226,7 @@
             />
             <div class="form-tip">
               pixverse 有 .ai（国际）与 .cn（国内）两套域名，API Key 必须与域名同地域；
-              自建中转站也在这里覆盖。
+              自建中转站也在这里覆盖。awsbedrock 走 SDK 签名调用，这里填区域代码（如 us-east-1）。
             </div>
           </el-form-item>
           <el-form-item label="拉取用户名" prop="pullUser">
@@ -236,8 +237,8 @@
               clearable
             />
             <div class="form-tip">
-              仅 viralai 中转站的 /api/log/ 支持按 username 过滤；pixverse 记录没有客户维度，
-              该协议下可留空。
+              仅 viralai 中转站的 /api/log/ 支持按 username 过滤；pixverse 与 AWS Bedrock 的记录
+              没有用户名维度，该协议下可留空（AWS 按关联账户 ID 映射客户）。
             </div>
           </el-form-item>
         </template>
@@ -301,7 +302,8 @@ const statusOptions = [
  */
 const pullChannelOptions = [
   { label: "viralai 中转站", value: "viralaiai" },
-  { label: "pixverse", value: "pixverse" }
+  { label: "pixverse", value: "pixverse" },
+  { label: "AWS Bedrock", value: "awsbedrock" }
 ]
 
 /**
@@ -317,12 +319,18 @@ const pullTypeOptions = [
 /** 各协议的默认接口地址：切换协议时自动带出，避免每次手填 */
 const PULL_CHANNEL_DEFAULT_URL = {
   viralaiai: "https://viralaiai.com/api/log/",
-  pixverse: "https://app-api.pixverse.ai/openapi/v2/account/billing/usage-detail"
+  pixverse: "https://app-api.pixverse.ai/openapi/v2/account/billing/usage-detail",
+  awsbedrock: "us-east-1"
 }
 
-/** 切换拉取协议：地址为空时补默认值，已手填的地址不覆盖 */
+/** 切换拉取协议：地址为空、或仍是其它协议的默认值时补默认值，手填过的地址不覆盖 */
 function handlePullChannelChange(value) {
-  if (value && !form.value.pullUrl) {
+  if (!value) {
+    return
+  }
+  const current = form.value.pullUrl
+  const defaults = Object.values(PULL_CHANNEL_DEFAULT_URL)
+  if (!current || defaults.includes(current)) {
     form.value.pullUrl = PULL_CHANNEL_DEFAULT_URL[value] || ""
   }
 }
@@ -359,6 +367,8 @@ const { queryParams, form } = toRefs(data)
  */
 const rules = computed(() => {
   const routeMode = form.value.pullType !== 2
+  // AWS Bedrock 走 Cost Explorer SDK：「拉取地址」填区域代码而不是 URL，也没有用户名维度
+  const awsMode = form.value.pullChannel === "awsbedrock"
   return {
     supplierId: [{ required: true, message: "请选择供应商", trigger: "change" }],
     accountName: [{ required: true, message: "账户名不能为空", trigger: "blur" }],
@@ -370,17 +380,26 @@ const rules = computed(() => {
       ? [{ required: true, message: "路由获取必须选择拉取协议", trigger: "change" }]
       : [],
     pullUrl: routeMode
-      ? [
-          { required: true, message: "路由获取必须填写拉取地址", trigger: "blur" },
-          {
-            pattern: /^https?:\/\//,
-            message: "拉取地址必须以 http:// 或 https:// 开头",
-            trigger: "blur"
-          }
-        ]
+      ? awsMode
+        ? [
+            { required: true, message: "AWS Bedrock 必须填写区域代码", trigger: "blur" },
+            {
+              pattern: /^[a-z]{2}(-[a-z]+)+-[0-9]+$/,
+              message: "区域代码形如 us-east-1",
+              trigger: "blur"
+            }
+          ]
+        : [
+            { required: true, message: "路由获取必须填写拉取地址", trigger: "blur" },
+            {
+              pattern: /^https?:\/\//,
+              message: "拉取地址必须以 http:// 或 https:// 开头",
+              trigger: "blur"
+            }
+          ]
       : [],
-    // pixverse 的记录没有客户维度，该协议下用户名可留空
-    pullUser: routeMode && form.value.pullChannel !== "pixverse"
+    // pixverse 与 AWS Bedrock 的记录没有客户维度，该协议下用户名可留空
+    pullUser: routeMode && form.value.pullChannel !== "pixverse" && !awsMode
       ? [{ required: true, message: "路由获取必须填写拉取用户名", trigger: "blur" }]
       : []
   }
