@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.crm.mapper.CrmSupplierFundAdjustMapper">
+
+    <resultMap type="CrmSupplierFundAdjust" id="CrmSupplierFundAdjustResult">
+        <result property="id"         column="id"          />
+        <result property="adjustNo"   column="adjust_no"   />
+        <result property="supplierId" column="supplier_id" />
+        <result property="currency"   column="currency"    />
+        <result property="amount"     column="amount"      />
+        <result property="direction"  column="direction"   />
+        <result property="reason"     column="reason"      />
+        <result property="voucherUrl" column="voucher_url" />
+        <result property="creator"    column="creator"     />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <insert id="insertAdjust" parameterType="CrmSupplierFundAdjust" useGeneratedKeys="true" keyProperty="id">
+        insert into crm_supplier_fund_adjust
+            (adjust_no, supplier_id, currency, amount, direction, reason, voucher_url, creator, create_time)
+        values
+            (#{adjustNo}, #{supplierId}, #{currency}, #{amount}, #{direction}, #{reason}, #{voucherUrl}, #{creator}, sysdate())
+    </insert>
+
+    <select id="selectById" resultMap="CrmSupplierFundAdjustResult">
+        select id, adjust_no, supplier_id, currency, amount, direction, reason, voucher_url, creator, create_time
+        from crm_supplier_fund_adjust
+        where id = #{id}
+    </select>
+</mapper>

@@ -422,8 +422,10 @@ const ROUTE_MAP = {
   billPending: { suffix: "/finance/bill", fallback: "/crm/finance/bill", query: { billStatus: 1 } },
   diff: { suffix: "/finance/diff", fallback: "/crm/finance/diff" },
   diffPending: { suffix: "/finance/diff", fallback: "/crm/finance/diff", query: { handleStatus: 0 } },
-  fund: { suffix: "/finance/fund", fallback: "/crm/finance/fund" },
-  fundPending: { suffix: "/finance/fund", fallback: "/crm/finance/fund", query: { tab: "recharge" } },
+  // 资金已拆为「资金管理 → 客户账户管理 / 渠道账户管理」两级菜单，
+  // /finance/fund 本身是目录节点、不承载页面，跳转必须落到具体的客户账户管理页
+  fund: { suffix: "/finance/fund/customer", fallback: "/crm/finance/fund/customer" },
+  fundPending: { suffix: "/finance/fund/customer", fallback: "/crm/finance/fund/customer", query: { tab: "recharge" } },
   contractPending: { suffix: "/contract", fallback: "/crm/contract", query: { statusList: 1 } }
 }
 

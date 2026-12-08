@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.crm.mapper.CrmSupplierRefundMapper">
+
+    <resultMap type="CrmSupplierRefund" id="CrmSupplierRefundResult">
+        <result property="id"             column="id"              />
+        <result property="refundNo"       column="refund_no"        />
+        <result property="supplierId"     column="supplier_id"      />
+        <result property="currency"       column="currency"         />
+        <result property="amount"         column="amount"           />
+        <result property="refundType"     column="refund_type"      />
+        <result property="receiveName"    column="receive_name"     />
+        <result property="receiveAccount" column="receive_account"  />
+        <result property="receiveBank"    column="receive_bank"     />
+        <result property="voucherNo"      column="voucher_no"       />
+        <result property="reason"         column="reason"           />
+        <result property="status"         column="status"           />
+        <result property="auditor"        column="auditor"          />
+        <result property="auditTime"      column="audit_time"       />
+        <result property="auditRemark"    column="audit_remark"     />
+        <result property="creator"        column="creator"          />
+        <result property="createTime"     column="create_time"      />
+    </resultMap>
+
+    <insert id="insertRefund" parameterType="CrmSupplierRefund" useGeneratedKeys="true" keyProperty="id">
+        insert into crm_supplier_refund
+            (refund_no, supplier_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
+             voucher_no, reason, status, creator, create_time)
+        values
+            (#{refundNo}, #{supplierId}, #{currency}, #{amount}, #{refundType}, #{receiveName}, #{receiveAccount}, #{receiveBank},
+             #{voucherNo}, #{reason}, 0, #{creator}, sysdate())
+    </insert>
+
+    <select id="selectRefundList" parameterType="com.ruoyi.crm.dto.CrmSupplierRefundDto"
+            resultType="com.ruoyi.crm.dto.CrmSupplierRefundDto">
+        select r.id, r.refund_no, r.supplier_id, s.name as supplier_name, s.supplier_code, r.currency, r.amount,
+               r.refund_type, r.receive_name, r.receive_account, r.receive_bank, r.voucher_no, r.reason,
+               r.status, r.auditor, au.user_name as auditor_name, r.audit_time, r.audit_remark,
+               r.creator, cr.user_name as creator_name, r.create_time
+        from crm_supplier_refund r
+        left join crm_supplier s on r.supplier_id = s.id
+        left join sys_user au on r.auditor = au.user_id
+        left join sys_user cr on r.creator = cr.user_id
+        <where>
+            <if test="refundNo != null and refundNo != ''">
+                and r.refund_no like concat('%', #{refundNo}, '%')
+            </if>
+            <if test="supplierId != null"> and r.supplier_id = #{supplierId}</if>
+            <if test="currency != null and currency != ''"> and r.currency = #{currency}</if>
+            <if test="supplierName != null and supplierName != ''">
+                and s.name like concat('%', #{supplierName}, '%')
+            </if>
+            <if test="status != null"> and r.status = #{status}</if>
+            <if test="params.ownerUser != null and params.ownerUser != ''">
+                and s.owner_user = #{params.ownerUser}
+            </if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                and r.create_time &gt;= #{params.beginTime}
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                and r.create_time &lt;= #{params.endTime}
+            </if>
+        </where>
+        order by r.id desc
+    </select>
+
+    <select id="selectById" resultMap="CrmSupplierRefundResult">
+        select id, refund_no, supplier_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
+               voucher_no, reason, status, auditor, audit_time, audit_remark, creator, create_time
+        from crm_supplier_refund
+        where id = #{id}
+    </select>
+
+    <select id="selectByIdForUpdate" resultMap="CrmSupplierRefundResult">
+        select id, refund_no, supplier_id, currency, amount, refund_type, receive_name, receive_account, receive_bank,
+               voucher_no, reason, status, auditor, audit_time, audit_remark, creator, create_time
+        from crm_supplier_refund
+        where id = #{id}
+        for update
+    </select>
+
+    <update id="updateStatus">
+        update crm_supplier_refund
+        set status       = #{status},
+            auditor      = #{auditor},
+            audit_time   = #{auditTime},
+            audit_remark = #{auditRemark},
+            update_time  = sysdate()
+        where id = #{id} and status = #{expectedStatus}
+    </update>
+</mapper>

@@ -183,19 +183,60 @@ set @finance_dir = (select menu_id from sys_menu where path = 'finance' and menu
                      and parent_id = @crm_parent limit 1);
 set @finance_dir = ifnull(@finance_dir, @crm_parent);
 
-set @fund_menu = (select menu_id from sys_menu where perms = 'crm:fund:list' limit 1);
-set @next_id = (select ifnull(max(menu_id), 0) + 1 from sys_menu);
+-- ----------------------------
+-- 7.1 一级目录：资金管理（M）
+--     结构：财务对账 → 资金管理 → 客户账户管理 / 渠道账户管理
+--     客户账户管理内含「客户账户 / 充值单 / 退款单」三个页签，不拆成独立菜单；
+--     渠道账户管理由 crm_supplier_fund.sql 创建，避免两份脚本重复建同一个菜单。
+--
+--     防呆：已上线环境里存在旧的单页菜单「客户资金」(C，component=crm/fund/index)，
+--     这里原地升级为目录，否则重跑本脚本会出现「客户资金」与「资金管理」两个并列节点。
+--     完整迁移（按钮父级、角色授权补齐）请执行 crm_fund_menu_restructure.sql。
+-- ----------------------------
+set @fund_dir = (select menu_id from sys_menu
+                  where menu_name = '资金管理' and menu_type = 'M' and parent_id = @finance_dir limit 1);
+
+update sys_menu
+   set menu_name = '资金管理',
+       menu_type = 'M',
+       component = '',
+       perms     = '',
+       icon      = 'wallet',
+       order_num = 5,
+       remark    = '资金管理目录：客户账户与渠道账户'
+ where menu_type = 'C'
+   and perms = 'crm:fund:list'
+   and component = 'crm/fund/index'
+   and @fund_dir is null
+ order by menu_id
+ limit 1;
+
+set @fund_dir = (select menu_id from sys_menu
+                  where menu_name = '资金管理' and menu_type = 'M' and parent_id = @finance_dir limit 1);
 
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
                       is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
                       update_by, update_time, remark)
-select @next_id, '客户资金', @finance_dir, 5, 'fund', 'crm/fund/index', '', '',
-       1, 0, 'C', '0', '0', 'crm:fund:list', 'wallet', 'admin', sysdate(), '', null, '客户充值余额、流水与结算扣减'
-from dual where @fund_menu is null;
+select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '资金管理', @finance_dir, 5, 'fund', '', '', '',
+       1, 0, 'M', '0', '0', '', 'wallet', 'admin', sysdate(), '', null, '资金管理目录：客户账户与渠道账户'
+from dual where @fund_dir is null;
+
+set @fund_dir = (select menu_id from sys_menu
+                  where menu_name = '资金管理' and menu_type = 'M' and parent_id = @finance_dir limit 1);
+
+-- 7.2 客户账户管理（C）：沿用 crm:fund:list 权限码，已有角色授权无需重配
+insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
+                      is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
+                      update_by, update_time, remark)
+select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '客户账户管理', @fund_dir, 1, 'customer',
+       'crm/fund/customer/index', '', '',
+       1, 0, 'C', '0', '0', 'crm:fund:list', 'money', 'admin', sysdate(), '', null, '客户账户、充值单、退款单'
+from dual where @fund_dir is not null
+  and not exists (select 1 from sys_menu where perms = 'crm:fund:list');
 
 set @fund_menu = (select menu_id from sys_menu where perms = 'crm:fund:list' limit 1);
 
--- 7.1 按钮权限
+-- 7.3 按钮权限
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
                       is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
                       update_by, update_time, remark)
@@ -244,7 +285,7 @@ select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '资金导出', @fund
 from dual where @fund_menu is not null
   and not exists (select 1 from sys_menu where perms = 'crm:fund:export');
 
--- 7.2 账单结算撤销按钮（挂在已有「对账账单」菜单下）
+-- 7.4 账单结算撤销按钮（挂在已有「对账账单」菜单下）
 set @bill_menu = (select menu_id from sys_menu where perms = 'crm:bill:list' limit 1);
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
                       is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
@@ -254,15 +295,17 @@ select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '结算撤销', @bill
 from dual where @bill_menu is not null
   and not exists (select 1 from sys_menu where perms = 'crm:bill:settle-cancel');
 
--- 7.3 角色授权：已将「对账账单」授予的角色，同步授予「客户资金」
+-- 7.5 角色授权：已将「对账账单」授予的角色，同步授予「资金管理」及其子项
 --     明细授权由管理员按角色职责勾选（销售只读），此处保证财务角色不会因漏配而看不到入口
+--     注意：目录「资金管理」必须一并授权，否则 RuoYi 渲染侧边栏时会因为父节点无权限而整枝隐藏
 insert into sys_role_menu (role_id, menu_id)
 select distinct rm.role_id, m.menu_id
 from sys_role_menu rm
 join sys_menu src on rm.menu_id = src.menu_id and src.perms = 'crm:bill:list'
-join sys_menu m on m.perms in ('crm:fund:list', 'crm:fund:recharge', 'crm:fund:recharge-audit',
-                               'crm:fund:refund', 'crm:fund:refund-audit', 'crm:fund:adjust',
-                               'crm:fund:export', 'crm:bill:settle-cancel')
+join sys_menu m on (m.perms in ('crm:fund:list', 'crm:fund:recharge', 'crm:fund:recharge-audit',
+                                'crm:fund:refund', 'crm:fund:refund-audit', 'crm:fund:adjust',
+                                'crm:fund:export', 'crm:bill:settle-cancel')
+                    or (m.menu_id = @fund_dir))
 where not exists (select 1 from sys_role_menu x where x.role_id = rm.role_id and x.menu_id = m.menu_id);
 
 -- ----------------------------
