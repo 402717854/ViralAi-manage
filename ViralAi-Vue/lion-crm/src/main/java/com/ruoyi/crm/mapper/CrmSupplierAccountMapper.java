@@ -43,15 +43,15 @@ public interface CrmSupplierAccountMapper
      * 查询拉取流水用的账户清单（含完整 apiKey）
      * <p>
      * 仅供服务端内部调用：拉取上游流水需要真实密钥，不能下发到前端。
-     * 三个参数组合决定范围：只传 accountId 取该账户；只传 supplierId 取该渠道下启用账户；
+     * 参数组合决定范围：传 accountIds 取这些账户；只传 supplierId 取该渠道下启用账户；
      * 都不传取全部启用账户（定时任务用）。
      *
      * @param supplierId 渠道ID，可为空
-     * @param accountId 账户ID，可为空
+     * @param accountIds 账户ID集合，可为空；为空表示不限账户
      * @return 账户清单
      */
     public List<CrmSupplierAccount> selectAccountsForPull(@Param("supplierId") Long supplierId,
-                                                          @Param("accountId") Long accountId);
+                                                          @Param("accountIds") List<Long> accountIds);
 
     /**
      * 统计同一供应商下账户名重复数量

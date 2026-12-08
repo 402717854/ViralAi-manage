@@ -197,7 +197,7 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
         }
 
         List<CrmSupplierAccount> accounts = crmSupplierAccountMapper.selectAccountsForPull(supplierId,
-                supplierAccountId);
+                supplierAccountId == null ? null : Collections.singletonList(supplierAccountId));
         if (accounts == null || accounts.isEmpty())
         {
             throw new ServiceException("未找到可拉取的渠道账户"
@@ -401,7 +401,7 @@ public class GatewayCallLogServiceImpl implements IGatewayCallLogService
                     + " 行，请拆分文件后分批上传");
         }
         List<CrmSupplierAccount> accounts = crmSupplierAccountMapper.selectAccountsForPull(supplierId,
-                supplierAccountId);
+                supplierAccountId == null ? null : Collections.singletonList(supplierAccountId));
         if (accounts == null || accounts.isEmpty())
         {
             throw new ServiceException("渠道账户不存在（账户ID=" + supplierAccountId + "）");

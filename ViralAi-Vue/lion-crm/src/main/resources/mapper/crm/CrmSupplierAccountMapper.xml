@@ -67,7 +67,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <!--
       拉取流水用的账户清单（含完整 apiKey，仅供服务端内部拉取使用，不得下发到前端）
-      范围：指定账户 > 指定渠道下的启用账户 > 全部启用账户
+      范围：指定账户集合（in） + 指定渠道下的启用账户 + 全部启用账户
       注意：这里不按 pull_type 过滤——文件上传方式的账户同样需要维护客户/模型映射，
             映射配置页用它做账户存在性校验；是否参与路由拉取由调用方按 pull_type 判断。
     -->
@@ -76,13 +76,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.pull_channel, a.pull_url, a.pull_user
         from crm_supplier_account a
         <where>
-            <if test="accountId != null">
-                and a.id = #{accountId}
+            <if test="accountIds != null and accountIds.size() > 0">
+                and a.id in
+                <foreach collection="accountIds" item="accountId" open="(" separator="," close=")">
+                    #{accountId}
+                </foreach>
             </if>
             <if test="supplierId != null">
                 and a.supplier_id = #{supplierId}
             </if>
-            <if test="accountId == null">
+            <if test="accountIds == null or accountIds.size() == 0">
                 and a.status = 1
             </if>
         </where>

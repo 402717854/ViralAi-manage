@@ -1,5 +1,6 @@
 package com.ruoyi.crm.service.impl;
 
+import java.util.Collections;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,7 +143,7 @@ public class CrmGatewayPullMapServiceImpl implements ICrmGatewayPullMapService
         else if (map.getSupplierAccountId() > 0)
         {
             List<CrmSupplierAccount> accounts = crmSupplierAccountMapper
-                    .selectAccountsForPull(null, map.getSupplierAccountId());
+                    .selectAccountsForPull(null, Collections.singletonList(map.getSupplierAccountId()));
             if (accounts == null || accounts.isEmpty())
             {
                 throw new ServiceException("所选渠道账户不存在");

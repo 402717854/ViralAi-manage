@@ -45,7 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.remark, a.auditor, au.user_name as auditor_name, a.audit_time,
                a.creator, cr.user_name as creator_name, a.create_time, a.update_time,
                (select count(1) from crm_contract_bill_diff d
-                 where d.handle_status = 0 and d.supplier_id = a.supplier_id
+                 where d.handle_status = 0 and d.supplier_id = a.supplier_id and d.customer_id=a.customer_id
                    and d.call_time &gt;= a.start_time and d.call_time &lt;= a.end_time) as pending_diff_count
         from crm_contract_bill a
         left join crm_contract ct on a.contract_id = ct.id

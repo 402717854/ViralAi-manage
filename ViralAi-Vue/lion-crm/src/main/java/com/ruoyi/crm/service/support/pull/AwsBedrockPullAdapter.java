@@ -588,9 +588,11 @@ public class AwsBedrockPullAdapter implements GatewayPullAdapter
             throw new ServiceException("渠道账户未配置 apiKey（AWS Access Key ID），无法拉取 AWS Bedrock 成本（账户ID="
                     + context.getAccountId() + "）");
         }
-        String accessKey = raw.trim().split(":")[0];
-        String secretKey = raw.trim().split(":")[1];
-
+        String accessKey = raw.trim();
+        String secretKey = context.getAccount() == null ? null : context.getAccount().getAccountPwd();
+        // apiKey 里允许合并写 AK:SK（也兼容竖线/逗号），此时 accountPwd 可留空；
+        // 未命中分隔符则 apiKey 单独作为 AK，SK 必须来自 accountPwd——
+        // 不能直接 split(":") 取下标，拆开配置时没有冒号会抛 ArrayIndexOutOfBounds
         Matcher matcher = CREDENTIAL_SEPARATOR.matcher(accessKey);
         if (matcher.matches())
         {
@@ -605,7 +607,7 @@ public class AwsBedrockPullAdapter implements GatewayPullAdapter
             throw new ServiceException("渠道账户未配置 accountPwd（AWS Secret Access Key），无法拉取 AWS Bedrock 成本（账户ID="
                     + context.getAccountId() + "）");
         }
-        return AwsBasicCredentials.create(accessKey, secretKey);
+        return AwsBasicCredentials.create(accessKey, secretKey.trim());
     }
 
     /**

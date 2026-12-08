@@ -162,3 +162,16 @@ crm:
       connect-timeout: 5000
       # 读取超时（毫秒）
       read-timeout: 60000
+
+  # AWS Bedrock 账单飞书机器人通知
+  # 调度目标：awsBedrockBillTask.noticeLastSevenDays()，默认每日 10:00 / 19:00
+  awsbedrock:
+    bill-bot:
+      # 飞书自定义机器人 webhook 地址，留空则只打日志不推送
+      webhook: "https://open.feishu.cn/open-apis/bot/v2/hook/0d223bd4-bda4-45d8-9abd-23e1d912bae7"
+      # 机器人「加签」密钥，未开启加签时留空
+      secret: "RZX4c0hAVRMmeI1sjeU67c"
+      # 拉取区间固定为「当月 1 日 ~ 今天」，这里只控制正文列表展示的天数
+      list-days: 7
+      # 是否用交互卡片推送；false 或卡片被平台拒绝时自动降级为纯文本
+      card: true

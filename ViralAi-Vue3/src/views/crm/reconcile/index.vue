@@ -20,7 +20,10 @@
       <el-col :span="2">
         <el-button type="primary" icon="Search" @click="loadBoard">查询</el-button>
       </el-col>
-      <el-col :span="11">
+      <el-col :span="3">
+        <el-button type="success" icon="Download" :loading="exporting" @click="handleExport">导出全量</el-button>
+      </el-col>
+      <el-col :span="12">
         <span class="board-tip">统计口径：按网关调用时间归属账期，金额只统计匹配成功的用量；汇总明细以「客户 + 渠道」为统计基准；人民币与美元分别统计，不做汇率折算</span>
       </el-col>
     </el-row>
@@ -116,8 +119,11 @@
 import { getUsageBoard } from "@/api/crm/usage"
 import { parseTime } from "@/utils/ruoyi"
 import { CURRENCY_OPTIONS, currencySymbol } from "@/utils/crmCurrency"
+import { exportReconcileBoard } from "./exportBoard"
 
+const { proxy } = getCurrentInstance()
 const loading = ref(false)
+const exporting = ref(false)
 const board = ref({ customerSupplierStats: [], supplierCostRank: [] })
 const billCycle = ref(parseTime(new Date(), "{y}-{m}"))
 /** 看板币种：人民币/美元各自独立统计，禁止跨币种加总 */
@@ -174,6 +180,35 @@ function loadBoard() {
   }).finally(() => {
     loading.value = false
   })
+}
+
+/**
+ * 导出全量数据：概览 + 客户渠道对账汇总 + 渠道成本排行，共 3 个 sheet。
+ *
+ * 前端导出说明：看板接口一次返回全量数据（汇总表只是前端分页、排行由后端截取 TOP10），
+ * 所以导出直接取内存里的 board，既不受当前页码影响，也不必新增后端接口。
+ */
+async function handleExport() {
+  if (loading.value) {
+    proxy.$modal.msgWarning("看板数据还在加载，请稍候再导出")
+    return
+  }
+  const stats = board.value.customerSupplierStats || []
+  const rank = board.value.supplierCostRank || []
+  if (!stats.length && !rank.length) {
+    proxy.$modal.msgWarning("当前账期与币种下没有可导出的数据")
+    return
+  }
+  exporting.value = true
+  try {
+    const fileName = await exportReconcileBoard(board.value, { billCycle: billCycle.value, currency: currency.value })
+    proxy.$modal.msgSuccess(`已导出 ${stats.length} 组客户渠道汇总：${fileName}`)
+  } catch (e) {
+    console.error("[reconcile] 导出看板失败", e)
+    proxy.$modal.msgError("导出失败，请稍后重试")
+  } finally {
+    exporting.value = false
+  }
 }
 
 loadBoard()
