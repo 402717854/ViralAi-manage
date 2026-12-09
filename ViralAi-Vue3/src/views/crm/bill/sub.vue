@@ -23,6 +23,7 @@
         <el-descriptions-item label="合同编号">{{ bill.contactNo || "-" }}</el-descriptions-item>
         <el-descriptions-item label="客户">{{ bill.customerName || "-" }}</el-descriptions-item>
         <el-descriptions-item label="渠道">{{ bill.supplierName || "-" }}</el-descriptions-item>
+        <el-descriptions-item label="原始消耗">{{ formatAmount(bill.totalOriginalFees) }}</el-descriptions-item>
         <el-descriptions-item label="应收总额">{{ formatAmount(bill.totalSellAmount) }}</el-descriptions-item>
         <el-descriptions-item label="总成本">{{ formatAmount(bill.totalCostAmount) }}</el-descriptions-item>
         <el-descriptions-item label="总毛利">{{ formatAmount(bill.totalGrossProfit) }}</el-descriptions-item>
@@ -114,6 +115,9 @@
       <el-table-column label="用量条数" align="center" prop="usageCount" width="100" />
       <el-table-column label="token" align="center" prop="totalTokens" width="120">
         <template #default="scope">{{ formatNumber(scope.row.totalTokens) }}</template>
+      </el-table-column>
+      <el-table-column label="原始消耗" align="center" prop="totalOriginalFees" width="155" show-overflow-tooltip>
+        <template #default="scope">{{ formatAmount(scope.row.totalOriginalFees, scope.row.currency) }}</template>
       </el-table-column>
       <el-table-column label="应收" align="center" prop="totalSellAmount" width="155" show-overflow-tooltip>
         <template #default="scope">{{ formatAmount(scope.row.totalSellAmount, scope.row.currency) }}</template>
@@ -223,7 +227,14 @@ function buildQuery() {
 }
 
 /** 合计行只统计当前页：后端分页下无法拿到全量合计，标签必须写清楚口径 */
-const SUMMARY_PROPS = ["usageCount", "totalTokens", "totalSellAmount", "totalCostAmount", "totalGrossProfit"]
+const SUMMARY_PROPS = [
+  "usageCount",
+  "totalTokens",
+  "totalOriginalFees",
+  "totalSellAmount",
+  "totalCostAmount",
+  "totalGrossProfit"
+]
 
 function summaryMethod({ columns, data }) {
   return columns.map((column, index) => {

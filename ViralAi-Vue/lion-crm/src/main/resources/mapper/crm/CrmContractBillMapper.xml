@@ -16,6 +16,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="startTime"          column="start_time"           />
         <result property="endTime"            column="end_time"             />
         <result property="totalTokens"        column="total_tokens"         />
+        <result property="totalOriginalFees"  column="total_original_fees"  />
         <result property="totalSellAmount"    column="total_sell_amount"    />
         <result property="totalCostAmount"    column="total_cost_amount"    />
         <result property="totalGrossProfit"   column="total_gross_profit"   />
@@ -40,7 +41,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.customer_id, cu.name as customer_name,
                a.supplier_id, s.name as supplier_name,
                a.bill_cycle, a.currency, a.start_time, a.end_time,
-               a.total_tokens, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
+               a.total_tokens, a.total_original_fees, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
                a.bill_status, a.settle_type, a.settled_amount, a.fund_flow_id, a.settle_time,
                a.remark, a.auditor, au.user_name as auditor_name, a.audit_time,
                a.creator, cr.user_name as creator_name, a.create_time, a.update_time,
@@ -62,7 +63,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                a.customer_id, cu.name as customer_name,
                a.supplier_id, s.name as supplier_name,
                a.bill_cycle, a.currency, a.start_time, a.end_time,
-               a.total_tokens, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
+               a.total_tokens, a.total_original_fees, a.total_sell_amount, a.total_cost_amount, a.total_gross_profit,
                a.bill_status, a.settle_type, a.settled_amount, a.fund_flow_id, a.settle_time,
                a.remark, a.auditor, au.user_name as auditor_name, a.audit_time,
                a.creator, cr.user_name as creator_name, a.create_time, a.update_time
@@ -113,7 +114,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectCrmContractBillById" parameterType="Long" resultMap="CrmContractBillResult">
         select id, bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle, currency,
                start_time, end_time,
-               total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
+               total_tokens, total_original_fees, total_sell_amount, total_cost_amount, total_gross_profit,
                bill_status, settle_type, settled_amount, fund_flow_id, settle_time,
                remark, creator, auditor, audit_time, create_time, update_time
         from crm_contract_bill
@@ -124,12 +125,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         insert into crm_contract_bill (
             bill_no, contract_id, customer_id, supplier_id, supplier_account_id, bill_cycle, currency,
             start_time, end_time,
-            total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
+            total_tokens, total_original_fees, total_sell_amount, total_cost_amount, total_gross_profit,
             bill_status, remark, creator, create_time
         ) values (
             #{billNo}, #{contractId}, #{customerId}, #{supplierId}, ifnull(#{supplierAccountId}, 0),
             #{billCycle}, #{currency}, #{startTime}, #{endTime},
-            ifnull(#{totalTokens}, 0), ifnull(#{totalSellAmount}, 0), ifnull(#{totalCostAmount}, 0),
+            ifnull(#{totalTokens}, 0), ifnull(#{totalOriginalFees}, 0),
+            ifnull(#{totalSellAmount}, 0), ifnull(#{totalCostAmount}, 0),
             ifnull(#{totalGrossProfit}, 0), ifnull(#{billStatus}, 1), #{remark},
             #{creator}, ifnull(#{createTime}, sysdate())
         )

@@ -374,9 +374,24 @@
           <el-descriptions-item label="客户">{{ detail.bill.customerName }}</el-descriptions-item>
           <el-descriptions-item label="渠道">{{ detail.bill.supplierName }}</el-descriptions-item>
           <el-descriptions-item label="总token">{{ detail.bill.totalTokens }}</el-descriptions-item>
+          <el-descriptions-item label="原始消耗">
+            {{ formatAmount(detail.bill.totalOriginalFees, detail.bill.currency) }}
+          </el-descriptions-item>
           <el-descriptions-item label="应收总额">{{ formatAmount(detail.bill.totalSellAmount, detail.bill.currency) }}</el-descriptions-item>
           <el-descriptions-item label="总成本">{{ formatAmount(detail.bill.totalCostAmount, detail.bill.currency) }}</el-descriptions-item>
           <el-descriptions-item label="总毛利">{{ formatAmount(detail.bill.totalGrossProfit, detail.bill.currency) }}</el-descriptions-item>
+          <el-descriptions-item label="实际折扣">
+            <span v-if="feeRatio(detail.bill.totalSellAmount, detail.bill.totalOriginalFees) !== null">
+              应收 ≈ ×{{ feeRatio(detail.bill.totalSellAmount, detail.bill.totalOriginalFees) }}
+            </span>
+            <span v-else class="text-muted">原始消耗为 0，无法反算</span>
+            <span
+              v-if="feeRatio(detail.bill.totalCostAmount, detail.bill.totalOriginalFees) !== null"
+              class="ratio-split"
+            >
+              成本 ≈ ×{{ feeRatio(detail.bill.totalCostAmount, detail.bill.totalOriginalFees) }}
+            </span>
+          </el-descriptions-item>
           <el-descriptions-item label="复核人">{{ detail.bill.auditorName || "-" }}</el-descriptions-item>
           <el-descriptions-item label="复核时间">
             {{ parseTime(detail.bill.auditTime, '{y}-{m}-{d} {h}:{i}') || "-" }}
@@ -520,6 +535,21 @@ function formatAmount(value, currency) {
   }
   const text = Number(value).toFixed(8)
   return currency ? currencySymbol(currency) + text : text
+}
+
+/**
+ * 折扣反算：金额 ÷ 原始消耗（total_fees），保留 4 位
+ *
+ * 原始消耗为 0 或缺失时返回 null——历史流水可能未上报 total_fees，
+ * 此时展示 0 会误导为「折扣为 0」，必须显式区分「算不出来」与「结果为零」。
+ */
+function feeRatio(amount, fees) {
+  const feeValue = Number(fees)
+  const amountValue = Number(amount)
+  if (!feeValue || Number.isNaN(feeValue) || Number.isNaN(amountValue)) {
+    return null
+  }
+  return (amountValue / feeValue).toFixed(4)
 }
 
 function canAudit(row) {
@@ -924,5 +954,17 @@ getList()
 
 .detail-tabs {
   margin-top: 16px;
+}
+
+/* 折扣反算的辅助文字：弱化显示，避免与金额主值争夺视觉焦点 */
+.text-muted {
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+}
+
+.ratio-split {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--el-border-color-lighter);
 }
 </style>

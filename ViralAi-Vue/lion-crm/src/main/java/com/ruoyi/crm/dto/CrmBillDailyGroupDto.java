@@ -27,6 +27,9 @@ public class CrmBillDailyGroupDto
     /** 当日总token */
     private Long totalTokens;
 
+    /** 当日原始消耗 = Σ 当日 usage.total_fees（折扣前），承接 selectDailyGroupsByBillId 的汇总结果 */
+    private BigDecimal totalOriginalFees;
+
     /** 当日应收金额 */
     private BigDecimal totalSellAmount;
 

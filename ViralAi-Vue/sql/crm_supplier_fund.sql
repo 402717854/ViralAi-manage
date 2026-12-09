@@ -242,30 +242,36 @@ set @fund_dir = ifnull(@fund_dir, (select menu_id from sys_menu
 set @fund_dir = ifnull(@fund_dir, 0);
 
 -- 7.1 渠道账户管理（C）：沿用 crm:fund:supplier:list 权限码，已有角色授权无需重配
+--     route_name 必须显式指定：后端 getRouteName() 未配置时取 path 首字母大写，
+--     path 'channel' 会得到路由名 'Channel'，与其他 menu 的 path 撞名时
+--     Vue Router 会删除同名旧路由，导致另一个页面静默 404。此处固定为 'FundChannel'。
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
                       is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
                       update_by, update_time, remark)
 select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '渠道账户管理', @fund_dir, 2, 'channel',
-       'crm/fund/channel/index', '', '',
+       'crm/fund/channel/index', '', 'FundChannel',
        1, 0, 'C', '0', '0', 'crm:fund:supplier:list', 'money', 'admin', sysdate(), '', null,
        '渠道账户、付款单、退回单'
 from dual where @fund_dir > 0
   and not exists (select 1 from sys_menu where perms = 'crm:fund:supplier:list');
 
--- 7.2 旧版升级：早期脚本把 crm:fund:supplier:list 建成挂在客户资金下的 F 按钮，
---     这里原地升级为 C 菜单，保留 menu_id 从而不破坏 sys_role_menu 已有授权。
+-- 7.2 旧版升级 / 已有菜单校正：
+--     早期脚本把 crm:fund:supplier:list 建成挂在客户资金下的 F 按钮，这里原地升级为 C 菜单，
+--     保留 menu_id 从而不破坏 sys_role_menu 已有授权；
+--     已是 C 菜单的库同样走这一段，用于补上 route_name（未指定时会与「客户管理」路由重名）。
 update sys_menu
-   set menu_name = '渠道账户管理',
-       menu_type = 'C',
-       path      = 'channel',
-       component = 'crm/fund/channel/index',
-       parent_id = @fund_dir,
-       order_num = 2,
-       visible   = '0',
-       icon      = 'money',
-       remark    = '渠道账户、付款单、退回单'
+   set menu_name  = '渠道账户管理',
+       menu_type  = 'C',
+       path       = 'channel',
+       component  = 'crm/fund/channel/index',
+       route_name = 'FundChannel',
+       parent_id  = @fund_dir,
+       order_num  = 2,
+       visible    = '0',
+       icon       = 'money',
+       remark     = '渠道账户、付款单、退回单'
  where perms = 'crm:fund:supplier:list'
-   and menu_type = 'F'
+   and menu_type in ('F', 'C')
    and @fund_dir > 0;
 
 set @fund_menu = (select menu_id from sys_menu where perms = 'crm:fund:supplier:list' limit 1);

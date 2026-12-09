@@ -104,6 +104,7 @@ create table if not exists crm_contract_bill (
   start_time         datetime       not null                                 comment '周期起始',
   end_time           datetime       not null                                 comment '周期结束',
   total_tokens       bigint(20)     not null default 0                       comment '总token',
+  total_original_fees decimal(20,8) not null default 0.00000000              comment '原始消耗金额 = Σ usage.total_fees（折扣前，应收与成本的共同基数）',
   total_sell_amount  decimal(20,8)  not null default 0.0000                  comment '应收客户总额',
   total_cost_amount  decimal(20,8)  not null default 0.0000                  comment '渠道总成本',
   total_gross_profit decimal(20,8)  not null default 0.0000                  comment '总毛利',

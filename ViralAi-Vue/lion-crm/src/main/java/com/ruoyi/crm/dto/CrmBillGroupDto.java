@@ -30,6 +30,9 @@ public class CrmBillGroupDto
     /** 总token */
     private Long totalTokens;
 
+    /** 原始消耗总额 = Σ usage.total_fees（折扣前），承接 selectBillGroups 的汇总结果 */
+    private BigDecimal totalOriginalFees;
+
     /** 应收总额 */
     private BigDecimal totalSellAmount;
 

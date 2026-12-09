@@ -225,11 +225,14 @@ set @fund_dir = (select menu_id from sys_menu
                   where menu_name = '资金管理' and menu_type = 'M' and parent_id = @finance_dir limit 1);
 
 -- 7.2 客户账户管理（C）：沿用 crm:fund:list 权限码，已有角色授权无需重配
+--     route_name 必须显式指定：后端 getRouteName() 在未配置时取 path 首字母大写，
+--     path 'customer' 会与「客户管理」菜单（path 同为 customer）得到相同的路由名 Customer，
+--     Vue Router 添加同名路由时会先删除旧路由，导致「客户管理」/crm/customer 静默 404。
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, route_name,
                       is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time,
                       update_by, update_time, remark)
 select (select ifnull(max(menu_id), 0) + 1 from sys_menu), '客户账户管理', @fund_dir, 1, 'customer',
-       'crm/fund/customer/index', '', '',
+       'crm/fund/customer/index', '', 'FundCustomer',
        1, 0, 'C', '0', '0', 'crm:fund:list', 'money', 'admin', sysdate(), '', null, '客户账户、充值单、退款单'
 from dual where @fund_dir is not null
   and not exists (select 1 from sys_menu where perms = 'crm:fund:list');

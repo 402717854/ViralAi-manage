@@ -90,6 +90,13 @@ public class CrmContractBillSubDto extends BaseEntity
     @Excel(name = "总token")
     private Long totalTokens;
 
+    /**
+     * 当日原始消耗金额 = Σ 当日 usage.total_fees（折扣前）
+     *
+     * <p>不加 {@code @Excel}：与父账单一致，导出列数保持不变。</p>
+     */
+    private BigDecimal totalOriginalFees;
+
     /** 当日应收金额 */
     @Excel(name = "应收总额", scale = 8)
     private BigDecimal totalSellAmount;

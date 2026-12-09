@@ -130,22 +130,34 @@ public class CrmUsageMatchEngine
                     "合同明细折扣缺失，无法计费，合同=" + hit.getContactNo());
         }
         // actual_fees 允许为空（历史流水未上报该口径），统一按 0 参与计算，避免空指针
-        BigDecimal actualFees = usage.getActualFees() == null ? BigDecimal.ZERO : usage.getActualFees();
+        Boolean isActualFeesNull=false;
+        if(usage.getActualFees() == null){
+            isActualFeesNull=true;
+        }
+        BigDecimal actualFees = isActualFeesNull ? BigDecimal.ZERO : usage.getActualFees();
         BigDecimal sellAmount = actualFees;//售价
-        BigDecimal costAmount =BigDecimal.ZERO;//成本价
-        BigDecimal totalFees = usage.getTotalFees() == null ? BigDecimal.ZERO : usage.getTotalFees();
-        if(totalFees.compareTo(BigDecimal.ZERO)>0&&sellAmount.compareTo(BigDecimal.ZERO)==0){
+        Boolean isTotalFeesNull=false;
+        if(usage.getTotalFees() == null){
+            isTotalFeesNull=true;
+        }
+        BigDecimal totalFees = isTotalFeesNull ? BigDecimal.ZERO : usage.getTotalFees();
+        if(totalFees.compareTo(BigDecimal.ZERO)>0
+                &&sellAmount.compareTo(BigDecimal.ZERO)==0
+                &&isActualFeesNull){
             sellAmount = totalFees
                     .multiply(hit.getSellDiscount())
                     .setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
             usage.setActualFees(sellAmount);
         }
-        if(actualFees.compareTo(BigDecimal.ZERO)>0&&totalFees.compareTo(BigDecimal.ZERO)==0){
+        if(actualFees.compareTo(BigDecimal.ZERO)>0
+                &&totalFees.compareTo(BigDecimal.ZERO)==0
+                &&isTotalFeesNull){
             totalFees = actualFees
                     .divide(hit.getSellDiscount(),AMOUNT_SCALE,RoundingMode.HALF_UP);
             usage.setTotalFees(totalFees);
         }
-        costAmount = totalFees
+        //成本价
+        BigDecimal costAmount = totalFees
                 .multiply(hit.getCostDiscount())
                 .setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
         usage.setContractId(hit.getContractId());
@@ -157,6 +169,11 @@ public class CrmUsageMatchEngine
         }
         usage.setSellDiscount(hit.getSellDiscount());
         usage.setCostDiscount(hit.getCostDiscount());
+        if(usage.getCostDiscount()!=null
+                &&usage.getSellDiscount()!=null
+                &&usage.getCostDiscount().compareTo(usage.getSellDiscount())==0){
+            costAmount=sellAmount;
+        }
         // 币种跟随命中的合同：账单与统计按此归集，缺省按人民币
         usage.setCurrency(CrmCurrencyEnum.normalize(hit.getCurrency()));
         usage.setSellAmount(sellAmount);
@@ -338,9 +355,9 @@ public class CrmUsageMatchEngine
         usage.setSupplierAccountId(supplierAccountId == null ? 0L : supplierAccountId);
         usage.setProductCode(productCode);
         usage.setTotalTokens(totalTokens == null ? 0L : totalTokens);
-        usage.setTotalFees(totalFees == null ? BigDecimal.ZERO : totalFees);
-        usage.setActualFees(actualFees == null ? BigDecimal.ZERO : actualFees);
-        usage.setSellAmount(actualFees == null ? BigDecimal.ZERO : actualFees);
+        usage.setTotalFees(totalFees);
+        usage.setActualFees(actualFees);
+        usage.setSellAmount(actualFees);
         usage.setCallTime(callTime);
         usage.setMatchStatus(UsageMatchStatusEnum.PENDING.getCode());
         usage.setUsageType(0);

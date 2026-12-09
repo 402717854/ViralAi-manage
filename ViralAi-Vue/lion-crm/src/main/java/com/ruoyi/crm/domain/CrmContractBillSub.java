@@ -65,6 +65,14 @@ public class CrmContractBillSub extends BaseEntity
     /** 当日总token */
     private Long totalTokens;
 
+    /**
+     * 当日原始消耗金额 = Σ 当日 usage.total_fees（折扣前）
+     *
+     * <p>口径与父账单一致，父子相等性由 {@code writeDailySubBills} 的硬校验保证。
+     * 含冲销记录时可能为负（{@code crm_contract_usage.total_fees} 的冲销为负）。</p>
+     */
+    private BigDecimal totalOriginalFees;
+
     /** 当日应收客户金额 */
     private BigDecimal totalSellAmount;
 

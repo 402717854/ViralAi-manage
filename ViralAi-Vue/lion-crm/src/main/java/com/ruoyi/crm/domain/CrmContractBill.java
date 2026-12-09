@@ -69,6 +69,17 @@ public class CrmContractBill extends BaseEntity
     /** 总token */
     private Long totalTokens;
 
+    /**
+     * 原始消耗金额 = Σ crm_contract_usage.total_fees（折扣前）
+     *
+     * <p>不是应收、也不是成本，而是二者的共同基数：应收 = total_fees × 售价折扣、
+     * 成本 = total_fees × 成本折扣。用于对账时反算「折扣有没有被正确执行」，
+     * 例如 {@code totalSellAmount / totalOriginalFees} 应落在加权售价折扣附近。</p>
+     *
+     * <p>结算链路不读取本字段，仅作核对口径。</p>
+     */
+    private BigDecimal totalOriginalFees;
+
     /** 应收客户总额 */
     private BigDecimal totalSellAmount;
 

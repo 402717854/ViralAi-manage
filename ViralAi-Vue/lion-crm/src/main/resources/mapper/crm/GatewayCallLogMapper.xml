@@ -88,8 +88,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             err_msg, raw_price_detail, create_time, deleted
         ) values (
             #{callNo}, #{customerId}, #{supplierId}, ifnull(#{supplierAccountId}, 0), #{productCode}, #{modelType},
-            ifnull(#{promptTokens}, 0), ifnull(#{completionTokens}, 0), ifnull(#{totalTokens}, 0), ifnull(#{totalFees}, 0),
-            ifnull(#{actualFees}, 0),#{callTime}, ifnull(#{callStatus}, 1),#{errMsg}, #{rawPriceDetail}, ifnull(#{createTime}, sysdate()), 0
+            ifnull(#{promptTokens}, 0), ifnull(#{completionTokens}, 0), ifnull(#{totalTokens}, 0), #{totalFees},
+            #{actualFees},#{callTime}, #{callStatus},#{errMsg}, #{rawPriceDetail}, ifnull(#{createTime}, sysdate()), 0
         )
     </insert>
 

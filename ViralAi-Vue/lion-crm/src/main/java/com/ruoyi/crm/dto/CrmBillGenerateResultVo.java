@@ -40,6 +40,9 @@ public class CrmBillGenerateResultVo
     /** 应收合计 */
     private BigDecimal totalSellAmount;
 
+    /** 原始消耗合计 = Σ 本批账单的 total_original_fees，便于生成后即时核对折扣执行情况 */
+    private BigDecimal totalOriginalFees;
+
     /** 成本合计 */
     private BigDecimal totalCostAmount;
 

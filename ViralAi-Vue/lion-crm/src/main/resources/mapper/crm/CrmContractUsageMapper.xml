@@ -118,7 +118,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         ) values (
             #{callLogId}, #{callNo}, #{contractId}, #{contractProductId}, #{customerId}, #{supplierId},
             ifnull(#{supplierAccountId}, 0),
-            #{productId}, #{productCode}, #{currency}, ifnull(#{totalTokens}, 0), ifnull(#{totalFees}, 0), ifnull(#{actualFees}, 0), #{baseSellPrice}, #{sellDiscount}, #{sellAmount},
+            #{productId}, #{productCode}, #{currency}, ifnull(#{totalTokens}, 0), #{totalFees}, #{actualFees}, #{baseSellPrice}, #{sellDiscount}, #{sellAmount},
             #{baseCostPrice}, #{costDiscount}, #{costAmount}, #{grossProfit}, #{matchStatus}, #{matchMsg},
             #{callTime}, #{billId}, ifnull(#{usageType}, 0), #{refUsageId}, ifnull(#{createTime}, sysdate())
         )
@@ -241,13 +241,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by id
     </select>
 
-    <!-- 账单分组：顺带取合同币种，供生成时做「账单/合同/渠道」三方一致性校验 -->
+    <!-- 账单分组：顺带取合同币种，供生成时做「账单/合同/渠道」三方一致性校验。
+         total_original_fees 汇总 total_fees（折扣前原始消耗），与 total_sell_amount / total_cost_amount
+         同源同过滤条件：必须保持与其余金额完全一致，否则父子一致性校验会误报。
+         total_fees 可能为 null（历史流水只上报 actual_fees），故不加 ifnull 以外的处理，统一在 Java 侧兜零。 -->
     <select id="selectBillGroups" resultType="com.ruoyi.crm.dto.CrmBillGroupDto">
         select u.contract_id,
                u.customer_id,
                u.supplier_id,
                c.currency               as currency,
                sum(u.total_tokens)      as total_tokens,
+               sum(u.total_fees)        as total_original_fees,
                sum(u.sell_amount)       as total_sell_amount,
                sum(u.cost_amount)       as total_cost_amount,
                sum(u.gross_profit)      as total_gross_profit,
@@ -295,6 +299,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select date(call_time)          as bill_date,
                count(1)                 as usage_count,
                ifnull(sum(total_tokens), 0) as total_tokens,
+               ifnull(sum(total_fees), 0)   as total_original_fees,
                ifnull(sum(sell_amount), 0)  as total_sell_amount,
                ifnull(sum(cost_amount), 0)  as total_cost_amount,
                ifnull(sum(gross_profit), 0) as total_gross_profit

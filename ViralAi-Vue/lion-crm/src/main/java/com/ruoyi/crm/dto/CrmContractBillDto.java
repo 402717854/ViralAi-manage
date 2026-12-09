@@ -76,6 +76,14 @@ public class CrmContractBillDto extends BaseEntity
     @Excel(name = "总token")
     private Long totalTokens;
 
+    /**
+     * 原始消耗金额 = Σ usage.total_fees（折扣前，应收与成本的共同基数）
+     *
+     * <p>刻意不加 {@code @Excel}：导出模板列数一旦变化会破坏下游解析，
+     * 该字段目前只在详情抽屉展示，不进导出（见开发方案 Q5）。</p>
+     */
+    private BigDecimal totalOriginalFees;
+
     /** 应收总额 */
     @Excel(name = "应收总额", scale = 8)
     private BigDecimal totalSellAmount;

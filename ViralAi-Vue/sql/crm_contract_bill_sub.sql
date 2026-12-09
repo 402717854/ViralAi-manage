@@ -21,6 +21,8 @@
 -- 部署说明：本脚本不加入 deploy/mysql/init/00-ruoyi-init.sh 的 FILES 列表——
 --   它依赖 crm_contract_bill 已存在，全新库初始化顺序无法保证；
 --   与 crm_supplier_add_supplier_type.sql 的处理方式一致，由发布流程单独执行。
+--   字段 total_original_fees 的正式引入与历史回填见 crm_contract_bill_original_fees.sql，
+--   本脚本第 1.1 段只做「列不存在则补」的防御，两者可任意顺序执行。
 -- ============================================================
 
 -- ----------------------------
@@ -40,6 +42,7 @@ create table if not exists crm_contract_bill_sub (
   currency            varchar(8)      not null default 'CNY'                   comment '币种快照，随父账单写入，不随合同后续变更',
   usage_count         int(11)         not null default 0                       comment '归集用量条数',
   total_tokens        bigint(20)      not null default 0                       comment '当日总token',
+  total_original_fees decimal(20,8)   not null default 0.00000000              comment '当日原始消耗金额 = Σ 当日 usage.total_fees（折扣前）',
   total_sell_amount   decimal(20,8)   not null default 0.00000000              comment '当日应收金额',
   total_cost_amount   decimal(20,8)   not null default 0.00000000              comment '当日渠道成本',
   total_gross_profit  decimal(20,8)   not null default 0.00000000              comment '当日毛利 = 应收 - 成本',
@@ -52,6 +55,25 @@ create table if not exists crm_contract_bill_sub (
   key idx_contract_cycle_date (contract_id, bill_cycle, bill_date),
   key idx_supplier_cycle_date (supplier_id, bill_cycle, bill_date)
 ) engine=innodb auto_increment=1 comment='合同对账子账单（父账单按天拆分）';
+
+-- ----------------------------
+-- 1.1 补充列 total_original_fees（防御性，与 crm_contract_bill_original_fees.sql 幂等并行）
+--     存量库中 create table if not exists 不会加列，而第 3 段历史重建 SQL 已引用该列，
+--     因此这里单独补一次，保证两个脚本无论谁先执行都不会报未知列。
+--     回填与父账单加列由 crm_contract_bill_original_fees.sql 负责，本段只保证列存在。
+-- ----------------------------
+set @has_orig_fees_col = (
+  select count(*) from information_schema.columns
+   where table_schema = database()
+     and table_name = 'crm_contract_bill_sub'
+     and column_name = 'total_original_fees'
+);
+set @ddl = if(@has_orig_fees_col = 0,
+  'alter table crm_contract_bill_sub add column `total_original_fees` decimal(20,8) not null default 0.00000000 comment ''当日原始消耗金额 = Σ 当日 usage.total_fees（折扣前）'' after `total_tokens`',
+  'select ''column total_original_fees already exists'' as msg');
+prepare stmt from @ddl;
+execute stmt;
+deallocate prepare stmt;
 
 -- ----------------------------
 -- 2、用量表补充复合索引（建议执行）
@@ -79,7 +101,7 @@ deallocate prepare stmt;
 insert into crm_contract_bill_sub
   (sub_bill_no, bill_id, bill_no, bill_cycle, bill_date,
    contract_id, customer_id, supplier_id, supplier_account_id,
-   usage_count, total_tokens, total_sell_amount, total_cost_amount, total_gross_profit,
+   usage_count, total_tokens, total_original_fees, total_sell_amount, total_cost_amount, total_gross_profit,
    creator, create_time)
 select concat(b.bill_no, '-D', date_format(date(u.call_time), '%Y%m%d')) as sub_bill_no,
        b.id                                                               as bill_id,
@@ -89,6 +111,7 @@ select concat(b.bill_no, '-D', date_format(date(u.call_time), '%Y%m%d')) as sub_
        b.contract_id, b.customer_id, b.supplier_id, b.supplier_account_id,
        count(1)                                                           as usage_count,
        ifnull(sum(u.total_tokens), 0)                                     as total_tokens,
+       ifnull(sum(u.total_fees), 0)                                       as total_original_fees,
        ifnull(sum(u.sell_amount), 0)                                      as total_sell_amount,
        ifnull(sum(u.cost_amount), 0)                                      as total_cost_amount,
        ifnull(sum(u.gross_profit), 0)                                     as total_gross_profit,
@@ -100,29 +123,33 @@ select concat(b.bill_no, '-D', date_format(date(u.call_time), '%Y%m%d')) as sub_
  group by b.id, b.bill_no, b.bill_cycle, date(u.call_time),
           b.contract_id, b.customer_id, b.supplier_id, b.supplier_account_id, b.creator
 on duplicate key update
-  usage_count        = values(usage_count),
-  total_tokens       = values(total_tokens),
-  total_sell_amount  = values(total_sell_amount),
-  total_cost_amount  = values(total_cost_amount),
-  total_gross_profit = values(total_gross_profit),
-  update_time        = now();
+  usage_count         = values(usage_count),
+  total_tokens        = values(total_tokens),
+  total_original_fees = values(total_original_fees),
+  total_sell_amount   = values(total_sell_amount),
+  total_cost_amount   = values(total_cost_amount),
+  total_gross_profit  = values(total_gross_profit),
+  update_time         = now();
 
 -- ----------------------------
 -- 4、一致性校验（人工执行，应返回 0 行）
 --    有子账单的父账单，其金额必须等于子账单合计；返回记录表示需要重跑第 3 段回填。
 -- ----------------------------
 -- select b.id, b.bill_no,
+--        b.total_original_fees, s.sub_original_fees,
 --        b.total_sell_amount, s.sub_sell_amount,
 --        b.total_cost_amount, s.sub_cost_amount,
 --        b.total_gross_profit, s.sub_gross_profit
 --   from crm_contract_bill b
 --   join (select bill_id,
+--                sum(total_original_fees) as sub_original_fees,
 --                sum(total_sell_amount)  as sub_sell_amount,
 --                sum(total_cost_amount)  as sub_cost_amount,
 --                sum(total_gross_profit) as sub_gross_profit
 --           from crm_contract_bill_sub
 --          group by bill_id) s on s.bill_id = b.id
---  where b.total_sell_amount  <> s.sub_sell_amount
+--  where b.total_original_fees <> s.sub_original_fees
+--     or b.total_sell_amount  <> s.sub_sell_amount
 --     or b.total_cost_amount  <> s.sub_cost_amount
 --     or b.total_gross_profit <> s.sub_gross_profit;
 

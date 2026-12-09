@@ -490,6 +490,7 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         result.setCurrencyMismatchCount(0);
         result.setWarnings(new ArrayList<>());
         result.setTotalSellAmount(BigDecimal.ZERO);
+        result.setTotalOriginalFees(BigDecimal.ZERO);
         result.setTotalCostAmount(BigDecimal.ZERO);
         result.setTotalGrossProfit(BigDecimal.ZERO);
         result.setBills(new ArrayList<>());
@@ -533,6 +534,8 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             bill.setStartTime(range[0]);
             bill.setEndTime(range[1]);
             bill.setTotalTokens(group.getTotalTokens() == null ? 0L : group.getTotalTokens());
+            // 原始消耗（折扣前）与应收/成本同源同批用量，作为反算折扣的锚点
+            bill.setTotalOriginalFees(nullToZero(group.getTotalOriginalFees()));
             bill.setTotalSellAmount(nullToZero(group.getTotalSellAmount()));
             bill.setTotalCostAmount(nullToZero(group.getTotalCostAmount()));
             bill.setTotalGrossProfit(nullToZero(group.getTotalGrossProfit()));
@@ -563,6 +566,7 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             result.setBillCount(result.getBillCount() + 1);
             result.setUsageCount(result.getUsageCount() + usageCount);
             result.setTotalSellAmount(result.getTotalSellAmount().add(bill.getTotalSellAmount()));
+            result.setTotalOriginalFees(result.getTotalOriginalFees().add(nullToZero(bill.getTotalOriginalFees())));
             result.setTotalCostAmount(result.getTotalCostAmount().add(bill.getTotalCostAmount()));
             result.setTotalGrossProfit(result.getTotalGrossProfit().add(bill.getTotalGrossProfit()));
             result.getBills().add(crmContractBillMapper.selectCrmContractBillDetail(bill.getId()));
@@ -596,6 +600,7 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
         List<CrmContractBillSub> subBills = new ArrayList<>(days.size());
         long tokenSum = 0L;
         BigDecimal sellSum = BigDecimal.ZERO;
+        BigDecimal origFeesSum = BigDecimal.ZERO;
         BigDecimal costSum = BigDecimal.ZERO;
         BigDecimal profitSum = BigDecimal.ZERO;
 
@@ -617,6 +622,7 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
             sub.setSupplierAccountId(bill.getSupplierAccountId() == null ? 0L : bill.getSupplierAccountId());
             sub.setUsageCount(day.getUsageCount() == null ? 0 : day.getUsageCount());
             sub.setTotalTokens(day.getTotalTokens() == null ? 0L : day.getTotalTokens());
+            sub.setTotalOriginalFees(nullToZero(day.getTotalOriginalFees()));
             sub.setTotalSellAmount(nullToZero(day.getTotalSellAmount()));
             sub.setTotalCostAmount(nullToZero(day.getTotalCostAmount()));
             sub.setTotalGrossProfit(nullToZero(day.getTotalGrossProfit()));
@@ -626,21 +632,25 @@ public class CrmContractBillServiceImpl implements ICrmContractBillService
 
             tokenSum += sub.getTotalTokens();
             sellSum = sellSum.add(sub.getTotalSellAmount());
+            origFeesSum = origFeesSum.add(sub.getTotalOriginalFees());
             costSum = costSum.add(sub.getTotalCostAmount());
             profitSum = profitSum.add(sub.getTotalGrossProfit());
         }
 
         long billTokens = bill.getTotalTokens() == null ? 0L : bill.getTotalTokens();
         BigDecimal billSell = nullToZero(bill.getTotalSellAmount());
+        BigDecimal billOrigFees = nullToZero(bill.getTotalOriginalFees());
         BigDecimal billCost = nullToZero(bill.getTotalCostAmount());
         BigDecimal billProfit = nullToZero(bill.getTotalGrossProfit());
         if (tokenSum != billTokens
                 || sellSum.compareTo(billSell) != 0
+                || origFeesSum.compareTo(billOrigFees) != 0
                 || costSum.compareTo(billCost) != 0
                 || profitSum.compareTo(billProfit) != 0)
         {
             throw new ServiceException("账单 " + bill.getBillNo() + " 按天拆分后与账单汇总不一致：token "
-                    + tokenSum + " / " + billTokens + "，应收 " + sellSum + " / " + billSell
+                    + tokenSum + " / " + billTokens + "，原始消耗 " + origFeesSum + " / " + billOrigFees
+                    + "，应收 " + sellSum + " / " + billSell
                     + "，成本 " + costSum + " / " + billCost + "，毛利 " + profitSum + " / " + billProfit);
         }
 
