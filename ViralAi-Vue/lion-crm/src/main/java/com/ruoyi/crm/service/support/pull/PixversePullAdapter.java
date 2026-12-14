@@ -235,7 +235,7 @@ public class PixversePullAdapter implements GatewayPullAdapter
         int credits=(int)GatewayPullSupport.pick(item, "credits");
         if(credits<0){
             row.setTotalTokens(0L-credits);
-            row.setTotalFees(new BigDecimal(0-credits).multiply(new BigDecimal("0.0293")));
+            row.setTotalFees(new BigDecimal(0-credits).multiply(new BigDecimal("0.004444")));
         }
         row.setModelType(resolveModelType(creationType));
 
